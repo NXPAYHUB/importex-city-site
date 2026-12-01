@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Importex">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe7a3"/><stop offset=".5" stop-color="#e2b04a"/><stop offset="1" stop-color="#a87a22"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#16406e"/><stop offset="1" stop-color="#0a1f3a"/>
+    </linearGradient>
+    <clipPath id="disc"><circle cx="256" cy="256" r="214"/></clipPath>
+  </defs>
+  <circle cx="256" cy="256" r="246" fill="url(#gold)"/>
+  <circle cx="256" cy="256" r="230" fill="#0b1a2e"/>
+  <circle cx="256" cy="256" r="214" fill="url(#sea)"/>
+  <g clip-path="url(#disc)">
+    <!-- compass rose -->
+    <g fill="url(#gold)" opacity=".28">
+      <polygon points="256,50 270,236 256,256 242,236"/>
+      <polygon points="256,462 242,276 256,256 270,276"/>
+      <polygon points="50,256 236,242 256,256 236,270"/>
+      <polygon points="462,256 276,270 256,256 276,242"/>
+    </g>
+    <!-- ship -->
+    <g>
+      <rect x="292" y="168" width="44" height="58" rx="3" fill="#f4f6f9"/>
+      <rect x="298" y="176" width="32" height="10" rx="2" fill="#16406e"/>
+      <rect x="306" y="150" width="8" height="20" fill="#f4f6f9"/>
+      <rect x="150" y="196" width="34" height="30" fill="#e2b04a"/>
+      <rect x="188" y="196" width="34" height="30" fill="#f4f6f9"/>
+      <rect x="226" y="196" width="34" height="30" fill="#e2b04a"/>
+      <rect x="169" y="164" width="34" height="30" fill="#f4f6f9"/>
+      <rect x="207" y="164" width="34" height="30" fill="#e2b04a"/>
+      <path d="M108 230 H404 L372 290 H140 Z" fill="#f4f6f9"/>
+      <path d="M140 290 H372 L366 302 H146 Z" fill="#e2b04a"/>
+    </g>
+    <!-- waves -->
+    <path d="M40 330 Q88 304 136 330 T232 330 T328 330 T424 330 T520 330 V520 H40 Z" fill="#0e3157"/>
+    <path d="M40 330 Q88 304 136 330 T232 330 T328 330 T424 330 T520 330" fill="none" stroke="url(#gold)" stroke-width="10" stroke-linecap="round"/>
+    <path d="M10 372 Q58 346 106 372 T202 372 T298 372 T394 372 T490 372" fill="none" stroke="url(#gold)" stroke-width="7" stroke-linecap="round" opacity=".7"/>
+  </g>
+  <text x="256" y="430" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="58" fill="url(#gold)" letter-spacing="4">IMPORTEX</text>
+</svg>
