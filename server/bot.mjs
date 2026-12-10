@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 // Importex AI office: three Telegram bots run by Claude agents.
 // Node 22+, no dependencies. Secrets come from .env next to this file.
 import fs from 'node:fs';
@@ -23,6 +24,12 @@ const save = (f, v) => fs.writeFileSync(path.join(DATA, f), JSON.stringify(v, nu
 const state = load('state.json', { owner: null, allowed: [], offsets: {} });
 const tasks = load('tasks.json', []);
 const history = load('history.json', {});
+const log = load('log.json', []);
+function addLog(bot, where, who, text, task) {
+  log.push({ t: new Date().toISOString(), bot, where, who, text: String(text).slice(0, 3000), task: task || null });
+  while (log.length > 600) log.shift();
+  save('log.json', log);
+}
 
 const COMMON = `Ты работаешь в группе компаний Импортекс (Москва и Шанхай). Импортекс поставляет суда из Китая: подбор и продажа судов, строительство на китайских верфях от закладки до сдачи, двигатели и оборудование. Выполненный проект: продажа кабелеукладочного судна за 12 120 000 юаней. ЭКВИТ — дочерняя компания: судовое снабжение, запчасти по парт-номерам, КП, закупка у поставщиков Китая, доставка в порты России. Отвечай по-русски, коротко и по делу, как сотрудник компании. Не выдумывай цены, сроки и факты: если данных нет, скажи, что уточнишь, и перечисли, что нужно от человека. Ничего не отправляй клиентам и поставщикам сам: всё, что уходит наружу, сначала подтверждает руководитель.`;
 
@@ -79,6 +86,7 @@ function newTask(botKey, text, from) {
 // ---------- group «Офис Импортекс»: bots discuss a task in front of the team ----------
 const DEPT_TOPIC = { ships: 'Суда · Импортекс', equit: 'Снабжение · ЭКВИТ', office: 'Общее' };
 function say(botKey, text, threadId) {
+  addLog(botKey, 'group', BOTS[botKey].name, text, (text.match(/^T-\d+/) || [])[0]);
   const body = { chat_id: state.group, text: text.slice(0, 4000) };
   const tid = threadId ?? state.topics?.[botKey];
   if (tid) body.message_thread_id = tid;
@@ -138,6 +146,11 @@ async function handle(botKey, bot, msg) {
     return tg(bot, 'sendMessage', { chat_id: chatId, text: 'Вы назначены владельцем AI-офиса Импортекс. Пишите задачи сюда или ботам отделов. Команды: /tasks — задачи, /report — сводка, /allow ID — дать доступ сотруднику, /learn текст — научить ботов.' });
   }
   if (!allowed(uid)) return tg(bot, 'sendMessage', { chat_id: chatId, text: `Доступ закрыт. Передайте руководителю ваш ID: ${uid}` });
+  if (text === '/cabinet' && uid === state.owner) {
+    if (!state.cabinetKey) { state.cabinetKey = crypto.randomBytes(18).toString('base64url'); save('state.json', state); }
+    const api = process.env.PUBLIC_URL || '';
+    return tg(bot, 'sendMessage', { chat_id: chatId, text: api ? `Ваш личный кабинет AI-города (никому не пересылайте):\nhttps://nxpayhub.github.io/importex-city-site/?api=${encodeURIComponent(api)}&k=${state.cabinetKey}` : 'Кабинет ещё не настроен на сервере: выполните команду обновления.' });
+  }
   if (text.startsWith('/learn') && uid === state.owner) {
     const add = text.replace(/^\/learn(@\w+)?\s*/, '').trim();
     if (!add) return tg(bot, 'sendMessage', { chat_id: chatId, text: 'Пришлите /learn и текст: проекты, сделки, правила. Можно частями, каждое сообщение добавится в базу знаний всех ботов. /knowledge — посмотреть объём, /forget — очистить.' });
@@ -165,12 +178,14 @@ async function handle(botKey, bot, msg) {
   const key = `${botKey}:${chatId}`;
   const h = (history[key] ||= []);
   h.push({ role: 'user', content: text });
+  addLog(botKey, 'dm', msg.from.first_name || String(uid), text, task?.id);
   while (h.length > 20) h.shift();
   await tg(bot, 'sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
   let answer;
   try { answer = await claude(bot.system, h); } catch (e) { answer = `Не получилось ответить: ${e.message}`; }
   h.push({ role: 'assistant', content: answer });
   save('history.json', history);
+  addLog(botKey, 'dm', bot.name, answer, task?.id);
   if (task) { task.status = 'review'; save('tasks.json', tasks); }
   await tg(bot, 'sendMessage', { chat_id: chatId, text: (task ? `${task.id}\n` : '') + answer.slice(0, 4000) });
   // the office bot keeps the owner informed about work in the departments
@@ -207,14 +222,40 @@ setInterval(async () => {
   }
 }, 60 * 1000);
 
-// read-only task feed for the city (no personal data)
-http.createServer((req, res) => {
+// private API for the city cabinet: every call needs the owner's cabinet key
+function body(req) { return new Promise((ok) => { let d = ''; req.on('data', (c) => { d += c; if (d.length > 2e4) req.destroy(); }); req.on('end', () => { try { ok(JSON.parse(d || '{}')); } catch { ok({}); } }); }); }
+http.createServer(async (req, res) => {
   res.setHeader('access-control-allow-origin', '*');
-  if (req.url.startsWith('/api/tasks')) {
-    res.setHeader('content-type', 'application/json; charset=utf-8');
-    return res.end(JSON.stringify(tasks.slice(-50).map(({ id, title, company, bot, status, created }) => ({ id, title, company, bot, status, created }))));
+  res.setHeader('access-control-allow-headers', 'content-type, x-key');
+  if (req.method === 'OPTIONS') return res.end();
+  const json = (o, code = 200) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(o)); };
+  if (!req.url.startsWith('/api/')) return res.end('Importex AI office');
+  if (!state.cabinetKey || req.headers['x-key'] !== state.cabinetKey) return json({ error: 'нет доступа' }, 401);
+  if (req.url.startsWith('/api/state')) {
+    return json({
+      tasks: tasks.slice(-150),
+      agents: Object.entries(BOTS).map(([key, b]) => ({ key, name: b.name, company: b.company || 'Импортекс' })),
+      log: log.slice(-200),
+      knowledge: knowledge().length
+    });
   }
-  res.end('Importex AI office');
-}).listen(8080);
+  if (req.url.startsWith('/api/send') && req.method === 'POST') {
+    const { bot: botKey, text } = await body(req);
+    const bot = BOTS[botKey];
+    if (!bot || !text) return json({ error: 'bot и text обязательны' }, 400);
+    const task = newTask(botKey, text, 'Кабинет');
+    addLog(botKey, 'cabinet', 'Вы', text, task.id);
+    const h = (history[`${botKey}:cabinet`] ||= []);
+    h.push({ role: 'user', content: text });
+    while (h.length > 20) h.shift();
+    let answer;
+    try { answer = await claude(bot.system, h); } catch (e) { answer = `Ошибка: ${e.message}`; }
+    h.push({ role: 'assistant', content: answer }); save('history.json', history);
+    addLog(botKey, 'cabinet', bot.name, answer, task.id);
+    task.status = 'review'; save('tasks.json', tasks);
+    return json({ task: task.id, answer });
+  }
+  json({ error: 'нет такого метода' }, 404);
+}).listen(8080, '127.0.0.1');
 
 for (const k of Object.keys(BOTS)) poll(k).catch((e) => console.error(k, e.message));
