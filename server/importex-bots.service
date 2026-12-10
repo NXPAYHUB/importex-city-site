@@ -1,0 +1,13 @@
+[Unit]
+Description=Importex AI office bots
+After=network-online.target
+
+[Service]
+WorkingDirectory=/opt/importex-core
+ExecStart=/usr/bin/node /opt/importex-core/bot.mjs
+Restart=always
+RestartSec=5
+User=importex
+
+[Install]
+WantedBy=multi-user.target
