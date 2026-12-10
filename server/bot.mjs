@@ -25,8 +25,38 @@ const state = load('state.json', { owner: null, allowed: [], offsets: {} });
 const tasks = load('tasks.json', []);
 const history = load('history.json', {});
 const log = load('log.json', []);
-function addLog(bot, where, who, text, task) {
-  log.push({ t: new Date().toISOString(), bot, where, who, text: String(text).slice(0, 3000), task: task || null });
+// the agent team: department leads are the Telegram bots, specialists work under them
+const DEFAULT_ROSTER = [
+  { id: 'office', name: 'Алексей', role: 'руководитель офиса', dept: 'office', lead: true, tg: '@importex_office_bot', city: 'moscow', hq: 'importex', floor: 'Руководство' },
+  { id: 'marketing', name: 'Мария', role: 'маркетолог, сайты', dept: 'office', city: 'moscow', hq: 'importex', floor: 'Маркетинг и аналитика' },
+  { id: 'analyst', name: 'Дмитрий', role: 'аналитик рынков', dept: 'office', city: 'moscow', hq: 'importex', floor: 'Маркетинг и аналитика' },
+  { id: 'lawyer', name: 'Ольга', role: 'юрист, договоры', dept: 'office', city: 'moscow', hq: 'importex', floor: 'Руководство' },
+  { id: 'ships', name: 'Ли Вэй', role: 'руководитель отдела судов', dept: 'ships', lead: true, tg: '@importex_ships_bot', city: 'shanghai', hq: 'importex', floor: 'Отдел судов' },
+  { id: 'broker', name: 'Сергей', role: 'брокер судов', dept: 'ships', city: 'shanghai', hq: 'importex', floor: 'Отдел судов' },
+  { id: 'shipyard', name: 'Чжан Мин', role: 'инженер по новостроению', dept: 'ships', city: 'shanghai', hq: 'importex', floor: 'Верфи и двигатели' },
+  { id: 'engines', name: 'Андрей', role: 'менеджер по двигателям', dept: 'ships', city: 'shanghai', hq: 'importex', floor: 'Верфи и двигатели' },
+  { id: 'registry', name: 'Ван Лэй', role: 'регистрация и экспорт судов', dept: 'ships', city: 'shanghai', hq: 'importex', floor: 'Отдел судов' },
+  { id: 'equit', name: 'Елена', role: 'руководитель снабжения', dept: 'equit', lead: true, tg: '@equit_supply_bot', city: 'shanghai', hq: 'equit', floor: 'Заявки и КП' },
+  { id: 'intake', name: 'Игорь', role: 'приёмщик заявок', dept: 'equit', city: 'shanghai', hq: 'equit', floor: 'Заявки и КП' },
+  { id: 'quotes', name: 'Анна', role: 'менеджер КП', dept: 'equit', city: 'shanghai', hq: 'equit', floor: 'Заявки и КП' },
+  { id: 'buyer', name: 'Чэнь Цзин', role: 'закупщик, Китай', dept: 'equit', city: 'shanghai', hq: 'equit', floor: 'Закупки · Китай' },
+  { id: 'logistics', name: 'Павел', role: 'логист', dept: 'equit', city: 'moscow', hq: 'equit', floor: 'Логистика' }
+];
+const roster = load('agents.json', DEFAULT_ROSTER);
+const agentById = (id) => roster.find((a) => a.id === id);
+async function pickAgent(dept, text) {
+  const team = roster.filter((a) => a.dept === dept);
+  if (team.length < 2) return team[0] || agentById(dept);
+  try {
+    const raw = await claude(`Выбери одного исполнителя для задачи. Ответь только id без пояснений. Варианты:\n${team.map((a) => `${a.id} — ${a.role}`).join('\n')}`, [{ role: 'user', content: text }]);
+    const id = raw.trim().split(/\s/)[0].replace(/[^a-z0-9_-]/gi, '');
+    return agentById(id) || team[0];
+  } catch { return team[0]; }
+}
+const persona = (a) => `${BOTS[a.dept].system}\nТы — ${a.name}, ${a.role}. Пиши от своего имени.`;
+const sig = (a) => `${a.name} (${a.role})`;
+function addLog(bot, where, who, text, task, agent) {
+  log.push({ t: new Date().toISOString(), bot, where, who, text: String(text).slice(0, 3000), task: task || null, agent: agent || null });
   while (log.length > 600) log.shift();
   save('log.json', log);
 }
@@ -85,8 +115,9 @@ function newTask(botKey, text, from) {
 
 // ---------- group «Офис Импортекс»: bots discuss a task in front of the team ----------
 const DEPT_TOPIC = { ships: 'Суда · Импортекс', equit: 'Снабжение · ЭКВИТ', office: 'Общее' };
-function say(botKey, text, threadId) {
-  addLog(botKey, 'group', BOTS[botKey].name, text, (text.match(/^T-\d+/) || [])[0]);
+function say(botKey, text, threadId, agent) {
+  addLog(botKey, 'group', agent ? sig(agent) : BOTS[botKey].name, text, (text.match(/^T-\d+/) || [])[0], agent?.id);
+  if (agent && !agent.lead) text = `${sig(agent)}:\n${text}`;
   const body = { chat_id: state.group, text: text.slice(0, 4000) };
   const tid = threadId ?? state.topics?.[botKey];
   if (tid) body.message_thread_id = tid;
@@ -110,20 +141,22 @@ async function groupFlow(msg, text) {
     route = { ...route, ...JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)) };
   } catch (e) { console.error('route', e.message); }
   const dept = BOTS[route.dept] ? route.dept : 'office';
+  const agent = await pickAgent(dept, text);
   const task = newTask(dept, text, who);
+  task.agent = agent.id; save('tasks.json', tasks);
   const tid = state.topics?.[dept];
-  await say('office', `${task.id} · принято от ${who}.\n${dept === 'office' ? 'Беру сам.' : `Передаю отделу ${BOTS[dept].name}:`} ${route.brief}`, tid);
-  // 2. the department works
-  const work = await claude(BOTS[dept].system, [{ role: 'user', content: `Задача ${task.id} от ${who}: ${text}\nКратко от руководителя офиса: ${route.brief}` }]).catch((e) => `Ошибка: ${e.message}`);
-  await say(dept, `${task.id} · ${work}`, tid);
+  await say('office', `${task.id} · принято от ${who}.\nИсполнитель: ${sig(agent)} (${BOTS[dept].name}). ${route.brief}`, tid, agentById('office'));
+  // 2. the specialist works
+  const work = await claude(persona(agent), [{ role: 'user', content: `Задача ${task.id} от ${who}: ${text}\nКратко от руководителя офиса: ${route.brief}` }]).catch((e) => `Ошибка: ${e.message}`);
+  await say(dept, `${task.id} · ${work}`, tid, agent);
   task.status = 'review'; save('tasks.json', tasks);
-  if (dept === 'office') return;
+  if (dept === 'office' && agent.id === 'office') return;
   // 3. the office checks and coaches, the department answers once
   const review = await claude(`${COMMON}\nТы руководитель AI-офиса и проверяешь работу отдела. Коротко (до 5 пунктов): что хорошо, чего не хватает, какой следующий шаг. Если всё готово, начни со слова «Принято».`, [{ role: 'user', content: `Задача: ${text}\n\nОтвет отдела ${BOTS[dept].name}:\n${work}` }]).catch((e) => `Ошибка проверки: ${e.message}`);
-  await say('office', `${task.id} · проверка:\n${review}`, tid);
+  await say('office', `${task.id} · проверка:\n${review}`, tid, agentById('office'));
   if (!/^принято/i.test(review.trim())) {
-    const fix = await claude(BOTS[dept].system, [{ role: 'user', content: `Задача: ${text}\n\nТвой ответ:\n${work}\n\nЗамечания руководителя:\n${review}\n\nДополни ответ по замечаниям, кратко.` }]).catch((e) => `Ошибка: ${e.message}`);
-    await say(dept, `${task.id} · доработал:\n${fix}`, tid);
+    const fix = await claude(persona(agent), [{ role: 'user', content: `Задача: ${text}\n\nТвой ответ:\n${work}\n\nЗамечания руководителя:\n${review}\n\nДополни ответ по замечаниям, кратко.` }]).catch((e) => `Ошибка: ${e.message}`);
+    await say(dept, `${task.id} · доработал:\n${fix}`, tid, agent);
   }
   if (state.owner) tg(BOTS.office, 'sendMessage', { chat_id: state.owner, text: `${task.id} обсуждена в группе (${BOTS[dept].name}). Нужна ваша проверка: /done ${task.id}, когда всё ок.` }).catch(() => {});
 }
@@ -143,9 +176,24 @@ async function handle(botKey, bot, msg) {
   }
   if (text === '/start' && botKey === 'office' && !state.owner) {
     state.owner = uid; save('state.json', state);
-    return tg(bot, 'sendMessage', { chat_id: chatId, text: 'Вы назначены владельцем AI-офиса Импортекс. Пишите задачи сюда или ботам отделов. Команды: /tasks — задачи, /report — сводка, /allow ID — дать доступ сотруднику, /learn текст — научить ботов.' });
+    return tg(bot, 'sendMessage', { chat_id: chatId, text: 'Вы назначены владельцем AI-офиса Импортекс. Пишите задачи сюда или ботам отделов. Команды: /tasks — задачи, /report — сводка, /allow ID — дать доступ сотруднику, /learn текст — научить ботов, /team — команда, /hire — нанять агента, /cabinet — личный кабинет.' });
   }
   if (!allowed(uid)) return tg(bot, 'sendMessage', { chat_id: chatId, text: `Доступ закрыт. Передайте руководителю ваш ID: ${uid}` });
+  if (text === '/team') return tg(bot, 'sendMessage', { chat_id: chatId, text: roster.map((a) => `${a.lead ? '★' : '•'} ${a.name} — ${a.role} (${BOTS[a.dept].name}, ${a.city === 'moscow' ? 'Москва' : 'Шанхай'}) [${a.id}]`).join('\n') + '\n\nНанять: /hire Имя | роль | ships, equit или office | moscow или shanghai\nУволить: /fire id' });
+  if (text.startsWith('/hire') && uid === state.owner) {
+    const [name, role, dept = botKey, city = 'shanghai'] = text.replace(/^\/hire(@\w+)?\s*/, '').split('|').map((x) => x.trim());
+    if (!name || !role || !BOTS[dept]) return tg(bot, 'sendMessage', { chat_id: chatId, text: 'Формат: /hire Имя | роль | ships, equit или office | moscow или shanghai' });
+    const lead = roster.find((a) => a.dept === dept && a.lead);
+    const a = { id: `a${Date.now().toString(36)}`, name, role, dept, city: city === 'moscow' ? 'moscow' : 'shanghai', hq: lead?.hq || 'importex', floor: 'Новые сотрудники' };
+    roster.push(a); save('agents.json', roster);
+    return tg(bot, 'sendMessage', { chat_id: chatId, text: `Нанят: ${sig(a)} в ${BOTS[dept].name}. Он уже сидит на карте и получает задачи своего отдела.` });
+  }
+  if (text.startsWith('/fire') && uid === state.owner) {
+    const i = roster.findIndex((a) => a.id === text.split(/\s+/)[1] && !a.lead);
+    if (i < 0) return tg(bot, 'sendMessage', { chat_id: chatId, text: 'Не нашёл такого сотрудника (руководителей уволить нельзя).' });
+    const [a] = roster.splice(i, 1); save('agents.json', roster);
+    return tg(bot, 'sendMessage', { chat_id: chatId, text: `${sig(a)} больше не в команде.` });
+  }
   if (text === '/cabinet' && uid === state.owner) {
     if (!state.cabinetKey) { state.cabinetKey = crypto.randomBytes(18).toString('base64url'); save('state.json', state); }
     const api = process.env.PUBLIC_URL || '';
@@ -182,10 +230,13 @@ async function handle(botKey, bot, msg) {
   while (h.length > 20) h.shift();
   await tg(bot, 'sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
   let answer;
-  try { answer = await claude(bot.system, h); } catch (e) { answer = `Не получилось ответить: ${e.message}`; }
+  const agent = task ? await pickAgent(botKey, text) : agentById(botKey);
+  if (task) { task.agent = agent.id; }
+  try { answer = await claude(persona(agent), h); } catch (e) { answer = `Не получилось ответить: ${e.message}`; }
+  if (!agent.lead) answer = `${sig(agent)}:\n${answer}`;
   h.push({ role: 'assistant', content: answer });
   save('history.json', history);
-  addLog(botKey, 'dm', bot.name, answer, task?.id);
+  addLog(botKey, 'dm', sig(agent), answer, task?.id, agent.id);
   if (task) { task.status = 'review'; save('tasks.json', tasks); }
   await tg(bot, 'sendMessage', { chat_id: chatId, text: (task ? `${task.id}\n` : '') + answer.slice(0, 4000) });
   // the office bot keeps the owner informed about work in the departments
@@ -235,6 +286,7 @@ http.createServer(async (req, res) => {
     return json({
       tasks: tasks.slice(-150),
       agents: Object.entries(BOTS).map(([key, b]) => ({ key, name: b.name, company: b.company || 'Импортекс' })),
+      roster,
       log: log.slice(-200),
       knowledge: knowledge().length
     });
@@ -244,14 +296,16 @@ http.createServer(async (req, res) => {
     const bot = BOTS[botKey];
     if (!bot || !text) return json({ error: 'bot и text обязательны' }, 400);
     const task = newTask(botKey, text, 'Кабинет');
+    const agent = await pickAgent(botKey, text);
+    task.agent = agent.id;
     addLog(botKey, 'cabinet', 'Вы', text, task.id);
     const h = (history[`${botKey}:cabinet`] ||= []);
     h.push({ role: 'user', content: text });
     while (h.length > 20) h.shift();
     let answer;
-    try { answer = await claude(bot.system, h); } catch (e) { answer = `Ошибка: ${e.message}`; }
+    try { answer = await claude(persona(agent), h); } catch (e) { answer = `Ошибка: ${e.message}`; }
     h.push({ role: 'assistant', content: answer }); save('history.json', history);
-    addLog(botKey, 'cabinet', bot.name, answer, task.id);
+    addLog(botKey, 'cabinet', sig(agent), answer, task.id, agent.id);
     task.status = 'review'; save('tasks.json', tasks);
     return json({ task: task.id, answer });
   }
