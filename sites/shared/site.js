@@ -64,7 +64,7 @@
         <p class="lead">${esc(L.hero.lead)}</p>
         <div class="actions"><a class="btn" href="#contact">${esc(L.hero.cta1)}</a><a class="btn ghost" href="#${L.sections[0].id}">${esc(L.hero.cta2)}</a></div>
         <div class="stats">${L.hero.stats.map(([b, s]) => `<div><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('')}</div>
-      </div>${S.photos?.hero ? '' : SHIP + WAVES}</section>
+      </div>${S.photos?.video ? `<video class="hero-video" src="${S.photos.video}" poster="${S.photos.hero || ''}" autoplay muted loop playsinline></video>` : ''}${S.photos?.hero ? '' : SHIP + WAVES}</section>
       ${S.photos?.gallery ? `<section class="gallery"><div class="wrap">${S.photos.gallery.map((src) => `<img src="${src}" alt="" loading="lazy">`).join('')}</div></section>` : ''}
       ${L.sections.map(section).join('')}
       <section class="block" id="contact"><div class="wrap">

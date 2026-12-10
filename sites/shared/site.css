@@ -94,3 +94,7 @@ dialog.policy p, dialog.policy li { color: #cfd7e4; font-size: 15px; }
 .gallery img { width: 100%; aspect-ratio: 16/10; object-fit: cover; border-radius: 14px; box-shadow: 0 18px 40px rgba(0,0,0,.35); }
 .case-photo { width: 100%; border-radius: 16px; aspect-ratio: 16/10; object-fit: cover; box-shadow: 0 18px 40px rgba(0,0,0,.35); }
 @media (max-width: 760px) { .gallery .wrap { grid-template-columns: 1fr; transform: none; padding-top: 20px; } }
+
+.hero-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; }
+.hero.photo::before { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(90deg, rgba(8,14,26,.9) 0%, rgba(8,14,26,.65) 45%, rgba(8,14,26,.15) 100%); }
+.hero .wrap { position: relative; z-index: 2; }
