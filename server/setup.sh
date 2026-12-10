@@ -16,7 +16,8 @@ chmod 600 /opt/importex-core/.env
 cp importex-bots.service /etc/systemd/system/
 ufw allow OpenSSH; ufw allow 8080/tcp; ufw --force enable
 systemctl daemon-reload
-systemctl enable --now importex-bots
+systemctl enable importex-bots
+systemctl restart importex-bots
 sleep 4
 systemctl --no-pager status importex-bots | head -20
 journalctl -u importex-bots --no-pager -n 20
