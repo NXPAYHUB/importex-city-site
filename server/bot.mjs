@@ -48,11 +48,19 @@ async function tg(bot, method, body) {
   return j.result;
 }
 
+// knowledge base: the owner teaches the bots with /learn, it is added to every prompt
+const KFILE = path.join(DATA, 'knowledge.md');
+function knowledge() { try { return fs.readFileSync(KFILE, 'utf8'); } catch { return ''; } }
+function withKnowledge(system) {
+  const k = knowledge();
+  return k ? `${system}\n\nБаза знаний компании (проекты, сделки, договорённости; сверяй с человеком перед внешними действиями):\n${k.slice(-60000)}` : system;
+}
+
 async function claude(system, messages) {
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': apiKey(), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: MODEL, max_tokens: 900, system, messages })
+    body: JSON.stringify({ model: MODEL, max_tokens: 900, system: withKnowledge(system), messages })
   });
   const j = await res.json();
   if (j.error) throw new Error(j.error.message);
@@ -127,9 +135,17 @@ async function handle(botKey, bot, msg) {
   }
   if (text === '/start' && botKey === 'office' && !state.owner) {
     state.owner = uid; save('state.json', state);
-    return tg(bot, 'sendMessage', { chat_id: chatId, text: 'Вы назначены владельцем AI-офиса Импортекс. Пишите задачи сюда или ботам отделов. Команды: /tasks — задачи, /report — сводка, /allow ID — дать доступ сотруднику.' });
+    return tg(bot, 'sendMessage', { chat_id: chatId, text: 'Вы назначены владельцем AI-офиса Импортекс. Пишите задачи сюда или ботам отделов. Команды: /tasks — задачи, /report — сводка, /allow ID — дать доступ сотруднику, /learn текст — научить ботов.' });
   }
   if (!allowed(uid)) return tg(bot, 'sendMessage', { chat_id: chatId, text: `Доступ закрыт. Передайте руководителю ваш ID: ${uid}` });
+  if (text.startsWith('/learn') && uid === state.owner) {
+    const add = text.replace(/^\/learn(@\w+)?\s*/, '').trim();
+    if (!add) return tg(bot, 'sendMessage', { chat_id: chatId, text: 'Пришлите /learn и текст: проекты, сделки, правила. Можно частями, каждое сообщение добавится в базу знаний всех ботов. /knowledge — посмотреть объём, /forget — очистить.' });
+    fs.appendFileSync(KFILE, `\n${add}\n`);
+    return tg(bot, 'sendMessage', { chat_id: chatId, text: `Запомнил. В базе знаний ${knowledge().length} символов, её видят все три бота.` });
+  }
+  if (text === '/knowledge' && uid === state.owner) return tg(bot, 'sendMessage', { chat_id: chatId, text: `В базе знаний ${knowledge().length} символов.\n\n${knowledge().slice(0, 1500) || '(пусто)'}` });
+  if (text === '/forget' && uid === state.owner) { fs.writeFileSync(KFILE, ''); return tg(bot, 'sendMessage', { chat_id: chatId, text: 'База знаний очищена.' }); }
   if (text.startsWith('/allow') && uid === state.owner) {
     const id = Number(text.split(/\s+/)[1]);
     if (id) { state.allowed.push(id); save('state.json', state); }
