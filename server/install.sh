@@ -17,5 +17,6 @@ else
   cp /opt/importex-core/.env .env
 fi
 bash setup.sh
+rm -f "$WORK/.env"
 echo
 echo "ГОТОВО. Откройте @importex_office_bot в Telegram и отправьте /start"
