@@ -41,7 +41,7 @@
     if (sec.type === 'cards') body = `<div class="grid">${sec.items.map((it) => `<div class="card">${icon(it.icon)}<h3>${esc(it.t)}</h3><p>${esc(it.d)}</p></div>`).join('')}</div>`;
     if (sec.type === 'steps') body = `<div class="steps">${sec.items.map((it) => `<div class="step"><h3>${esc(it.t)}</h3><p>${esc(it.d)}</p></div>`).join('')}</div>`;
     if (sec.type === 'chips') body = `<div class="chips">${sec.items.map((t) => `<span>${esc(t)}</span>`).join('')}</div>${sec.note ? `<p class="sub" style="margin-top:20px">${esc(sec.note)}</p>` : ''}`;
-    if (sec.type === 'case') body = `<div class="case"><div><span class="badge">${esc(sec.badge)}</span><h3 style="font-size:26px;margin:14px 0 6px">${esc(sec.name)}</h3><div class="price">${esc(sec.price)}</div><ul>${sec.items.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div><div>${SHIP}</div></div>`;
+    if (sec.type === 'case') body = `<div class="case"><div><span class="badge">${esc(sec.badge)}</span><h3 style="font-size:26px;margin:14px 0 6px">${esc(sec.name)}</h3><div class="price">${esc(sec.price)}</div><ul>${sec.items.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div><div>${S.photos?.case ? `<img class="case-photo" src="${S.photos.case}" alt="${esc(sec.name)}" loading="lazy">` : SHIP}</div></div>`;
     return `<section class="block${i % 2 ? ' alt' : ''}" id="${sec.id}"><div class="wrap"><div class="kicker">${esc(sec.kicker)}</div><h2>${esc(sec.title)}</h2>${sec.sub ? `<p class="sub">${esc(sec.sub)}</p>` : ''}${body}</div></section>`;
   }
 
@@ -58,13 +58,14 @@
         <div class="langs">${Object.keys(S.langs).map((k) => `<button type="button" data-l="${k}" class="${k === lang ? 'on' : ''}">${k.toUpperCase()}</button>`).join('')}</div>
         <a class="btn" href="#contact">${esc(L.hero.cta1)}</a>
       </div></header>
-      <section class="hero"><div class="wrap">
+      <section class="hero${S.photos?.hero ? ' photo' : ''}"${S.photos?.hero ? ` style="--hero:url('${S.photos.hero}')"` : ''}><div class="wrap">
         <div class="kicker">${esc(L.hero.kicker)}</div>
         <h1>${esc(L.hero.title)}</h1>
         <p class="lead">${esc(L.hero.lead)}</p>
         <div class="actions"><a class="btn" href="#contact">${esc(L.hero.cta1)}</a><a class="btn ghost" href="#${L.sections[0].id}">${esc(L.hero.cta2)}</a></div>
         <div class="stats">${L.hero.stats.map(([b, s]) => `<div><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('')}</div>
-      </div>${SHIP}${WAVES}</section>
+      </div>${S.photos?.hero ? '' : SHIP + WAVES}</section>
+      ${S.photos?.gallery ? `<section class="gallery"><div class="wrap">${S.photos.gallery.map((src) => `<img src="${src}" alt="" loading="lazy">`).join('')}</div></section>` : ''}
       ${L.sections.map(section).join('')}
       <section class="block" id="contact"><div class="wrap">
         <div class="kicker">${esc(L.contact.kicker)}</div><h2>${esc(L.contact.title)}</h2><p class="sub">${esc(L.contact.sub)}</p>

@@ -86,3 +86,11 @@ dialog.policy p, dialog.policy li { color: #cfd7e4; font-size: 15px; }
   footer.bottom .wrap { grid-template-columns: 1fr; }
   .top .btn { display: none; }
 }
+
+/* photos */
+.hero.photo { background: linear-gradient(90deg, rgba(8,14,26,.92) 0%, rgba(8,14,26,.72) 45%, rgba(8,14,26,.2) 100%), var(--hero) center/cover no-repeat; padding: 140px 0 150px; }
+.gallery { padding: 0; background: var(--bg); }
+.gallery .wrap { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; transform: translateY(-48px); }
+.gallery img { width: 100%; aspect-ratio: 16/10; object-fit: cover; border-radius: 14px; box-shadow: 0 18px 40px rgba(0,0,0,.35); }
+.case-photo { width: 100%; border-radius: 16px; aspect-ratio: 16/10; object-fit: cover; box-shadow: 0 18px 40px rgba(0,0,0,.35); }
+@media (max-width: 760px) { .gallery .wrap { grid-template-columns: 1fr; transform: none; padding-top: 20px; } }
