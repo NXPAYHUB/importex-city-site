@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ЭКВИТ — судовое снабжение</title>
+  <meta name="description" content="ЭКВИТ: судовое снабжение, запчасти и оборудование для судов, поставки из Китая в порты России." />
+  <link rel="stylesheet" href="../shared/site.css" />
+</head>
+<body>
+<div id="root"></div>
+<script>
+window.SITE = {
+  name: 'ЭКВИТ',
+  logo: '../../brand/equit-emblem.png',
+  accent: '#7fd3ff',
+  accentInk: '#06202e',
+  hullColor: '#123048',
+  hullText: 'EQUIT',
+  deck: 'cargo',
+  sister: { href: '../importex/' },
+  langs: {
+    ru: {
+      metaTitle: 'ЭКВИТ — судовое снабжение: запчасти и оборудование для судов',
+      draft: 'Черновик сайта: тексты, контакты и реквизиты временные',
+      hero: { kicker: 'Судовое снабжение · дочерняя компания Импортекс', title: 'Запчасти и снабжение для вашего судна', lead: 'Подбираем запчасти по парт-номерам, готовим коммерческое предложение, закупаем у производителей и поставщиков Китая и доставляем в порт или на борт.', cta1: 'Отправить заявку', cta2: 'Что поставляем', stats: [['Заявка → КП', 'быстрый расчёт по вашему списку'], ['Китай → Россия', 'прямые поставщики'], ['На борт', 'доставка в порт']] },
+      sections: [
+        { id: 'supply', nav: 'Каталог', kicker: 'Что поставляем', title: 'Направления снабжения', sub: 'Оригинальные запчасти и качественные аналоги для судов разных типов.', type: 'cards', items: [
+          { icon: 'engine', t: 'Двигатели и ДГ', d: 'Запчасти главных и вспомогательных двигателей, турбокомпрессоры.' },
+          { icon: 'pump', t: 'Насосы и арматура', d: 'Насосы, клапаны, задвижки, уплотнения.' },
+          { icon: 'filter', t: 'Фильтры и сепараторы', d: 'Топливные, масляные, воздушные фильтры, сепараторы.' },
+          { icon: 'bolt', t: 'Электрика и автоматика', d: 'Электродвигатели, щиты, датчики, кабель.' },
+          { icon: 'radio', t: 'Навигация и связь', d: 'Навигационное и радиооборудование, ЗИП.' },
+          { icon: 'crane', t: 'Палубное оборудование', d: 'Лебёдки, краны, швартовное и якорное устройство.' },
+          { icon: 'fire', t: 'Спасательное и противопожарное', d: 'Спасательные средства и системы пожаротушения.' },
+          { icon: 'paint', t: 'Расходные материалы', d: 'ЛКМ, химия, инструмент, такелаж.' }
+        ] },
+        { id: 'order', nav: 'Как заказать', kicker: 'Как заказать', title: 'От заявки до поставки на борт', type: 'steps', items: [
+          { t: 'Заявка', d: 'Присылаете список позиций: парт-номера, фото табличек, судно.' },
+          { t: 'Сверка', d: 'Проверяем номера по каталогам, предлагаем аналоги.' },
+          { t: 'Коммерческое предложение', d: 'Цены, сроки и условия доставки в одном документе.' },
+          { t: 'Закупка и контроль', d: 'Закупаем, проверяем качество и документы.' },
+          { t: 'Доставка', d: 'Отправляем в порт или на борт судна.' }
+        ] },
+        { id: 'why', nav: 'Преимущества', kicker: 'Почему ЭКВИТ', title: 'Надёжное снабжение', type: 'cards', items: [
+          { icon: 'globe', t: 'Поставщики Китая', d: 'Работаем напрямую с производителями и дистрибьюторами.' },
+          { icon: 'shield', t: 'Документы', d: 'Сертификаты и сопроводительные документы по запросу.' },
+          { icon: 'clock', t: 'Сроки', d: 'Сроки фиксируем в КП и отслеживаем груз.' },
+          { icon: 'users', t: 'Один менеджер', d: 'Ведём вашу заявку от начала до конца.' }
+        ] },
+        { id: 'ports', nav: 'Порты', kicker: 'География', title: 'Порты поставки', type: 'chips', items: ['Владивосток', 'Находка', 'Восточный', 'Новороссийск', 'Санкт-Петербург', 'Мурманск', 'Шанхай', 'Нинбо'], note: 'Список портов уточняется. Поставки в другие порты — по запросу.' }
+      ],
+      contact: { nav: 'Контакты', kicker: 'Заявка', title: 'Пришлите список позиций', sub: 'Укажите судно, парт-номера или приложите фото — подготовим КП.', items: [['Телефон', '+7 (000) 000-00-00'], ['Почта', 'zakaz@equit'], ['Telegram / WhatsApp / WeChat', '@equit'], ['Группа', 'Импортекс']] },
+      form: { name: 'Имя, компания, судно', contact: 'Телефон, почта или Telegram', msg: 'Список позиций или описание задачи', agree: 'Я согласен на обработку персональных данных в соответствии с', policy: 'Политикой обработки персональных данных', send: 'Отправить заявку', ok: 'Спасибо! Заявка принята, подготовим КП и свяжемся с вами.' },
+      footer: { legal: 'ООО «ЭКВИТ»', req: ['ИНН 0000000000 · ОГРН 0000000000000', 'Юридический адрес: уточняется'], docs: 'Документы', sister: 'Импортекс — суда из Китая', group: 'Группа Импортекс', groupText: 'Суда, снабжение и торговля с Китаем' },
+      cookie: 'Мы используем cookies, чтобы сайт работал корректно. Продолжая пользоваться сайтом, вы соглашаетесь с этим.',
+      policy: { title: 'Политика обработки персональных данных', body: ['Черновик. Окончательный текст будет подготовлен по 152-ФЗ с реквизитами компании.', 'Оператор: ООО «ЭКВИТ» (реквизиты уточняются).', 'Обрабатываем имя, контакты и текст заявки только для ответа на заявку и заключения договора.', 'Данные не передаются третьим лицам, кроме случаев, предусмотренных законом. Отозвать согласие можно письмом на почту компании.'] }
+    },
+    en: {
+      metaTitle: 'EQUIT — ship supply: spare parts and marine equipment',
+      draft: 'Draft website: texts, contacts and company details are placeholders',
+      hero: { kicker: 'Ship supply · part of Importex Group', title: 'Spare parts and supply for your vessel', lead: 'We match spare parts by part number, prepare a quotation, purchase from Chinese manufacturers and suppliers, and deliver to the port or on board.', cta1: 'Send a request', cta2: 'What we supply', stats: [['Request → quote', 'fast pricing of your list'], ['China → Russia', 'direct suppliers'], ['On board', 'delivery to port']] },
+      sections: [
+        { id: 'supply', nav: 'Catalogue', kicker: 'What we supply', title: 'Supply categories', sub: 'Genuine spare parts and quality alternatives for all vessel types.', type: 'cards', items: [
+          { icon: 'engine', t: 'Engines & gensets', d: 'Main and auxiliary engine parts, turbochargers.' }, { icon: 'pump', t: 'Pumps & valves', d: 'Pumps, valves, gate valves, seals.' }, { icon: 'filter', t: 'Filters & separators', d: 'Fuel, oil and air filters, separators.' }, { icon: 'bolt', t: 'Electrical & automation', d: 'Motors, switchboards, sensors, cable.' }, { icon: 'radio', t: 'Navigation & comms', d: 'Navigation and radio equipment, spares.' }, { icon: 'crane', t: 'Deck machinery', d: 'Winches, cranes, mooring and anchoring.' }, { icon: 'fire', t: 'Safety & fire-fighting', d: 'Life-saving appliances and fire systems.' }, { icon: 'paint', t: 'Consumables', d: 'Paints, chemicals, tools, rigging.' }
+        ] },
+        { id: 'order', nav: 'How to order', kicker: 'How to order', title: 'From request to delivery on board', type: 'steps', items: [
+          { t: 'Request', d: 'Send your list: part numbers, nameplate photos, vessel.' }, { t: 'Check', d: 'We verify numbers against catalogues and offer alternatives.' }, { t: 'Quotation', d: 'Prices, lead times and delivery terms in one document.' }, { t: 'Purchase & QC', d: 'We buy, check quality and documents.' }, { t: 'Delivery', d: 'Shipped to the port or on board.' }
+        ] },
+        { id: 'why', nav: 'Why us', kicker: 'Why EQUIT', title: 'Reliable supply', type: 'cards', items: [
+          { icon: 'globe', t: 'Chinese suppliers', d: 'Direct work with manufacturers and distributors.' }, { icon: 'shield', t: 'Documents', d: 'Certificates and shipping documents on request.' }, { icon: 'clock', t: 'Lead times', d: 'Fixed in the quotation, cargo tracked.' }, { icon: 'users', t: 'One manager', d: 'Your request handled end to end.' }
+        ] },
+        { id: 'ports', nav: 'Ports', kicker: 'Geography', title: 'Delivery ports', type: 'chips', items: ['Vladivostok', 'Nakhodka', 'Vostochny', 'Novorossiysk', 'St Petersburg', 'Murmansk', 'Shanghai', 'Ningbo'], note: 'Port list to be confirmed. Other ports on request.' }
+      ],
+      contact: { nav: 'Contacts', kicker: 'Request', title: 'Send us your list', sub: 'Name the vessel, part numbers or attach photos — we will prepare a quotation.', items: [['Phone', '+7 (000) 000-00-00'], ['Email', 'zakaz@equit'], ['Telegram / WhatsApp / WeChat', '@equit'], ['Group', 'Importex']] },
+      form: { name: 'Name, company, vessel', contact: 'Phone, email or Telegram', msg: 'Parts list or task description', agree: 'I agree to the processing of my personal data under the', policy: 'Privacy Policy', send: 'Send request', ok: 'Thank you! We will prepare a quotation and contact you.' },
+      footer: { legal: 'EQUIT LLC', req: ['Company details to be added'], docs: 'Documents', sister: 'Importex — ships from China', group: 'Importex Group', groupText: 'Ships, ship supply and China trade' },
+      cookie: 'We use cookies to make this site work. By continuing you agree to this.',
+      policy: { title: 'Privacy Policy', body: ['Draft. The final text will be prepared with the company details.', 'We process your name, contacts and request only to answer it and conclude a contract.'] }
+    },
+    zh: {
+      metaTitle: 'EQUIT — 船舶供应：备件和船用设备',
+      draft: '网站草稿：文字、联系方式和公司信息为临时内容',
+      hero: { kicker: '船舶供应 · Importex 集团成员', title: '为您的船舶提供备件和供应', lead: '按零件号匹配备件，制作报价单，向中国制造商和供应商采购，并送至港口或船上。', cta1: '提交需求', cta2: '供应范围', stats: [['需求 → 报价', '快速报价'], ['中国 → 俄罗斯', '直接供应商'], ['送货上船', '港口交付']] },
+      sections: [
+        { id: 'supply', nav: '目录', kicker: '供应范围', title: '供应类别', sub: '适用于各类船舶的原厂备件和优质替代品。', type: 'cards', items: [
+          { icon: 'engine', t: '主机和发电机组', d: '主机、辅机备件，增压器。' }, { icon: 'pump', t: '泵和阀门', d: '泵、阀门、闸阀、密封件。' }, { icon: 'filter', t: '滤器和分油机', d: '燃油、滑油、空气滤器，分油机。' }, { icon: 'bolt', t: '电气和自动化', d: '电机、配电板、传感器、电缆。' }, { icon: 'radio', t: '导航和通信', d: '导航和无线电设备及备件。' }, { icon: 'crane', t: '甲板机械', d: '绞车、起重机、系泊和锚设备。' }, { icon: 'fire', t: '救生和消防', d: '救生设备和消防系统。' }, { icon: 'paint', t: '耗材', d: '油漆、化学品、工具、索具。' }
+        ] },
+        { id: 'order', nav: '订购流程', kicker: '订购流程', title: '从需求到送货上船', type: 'steps', items: [
+          { t: '需求', d: '发送清单：零件号、铭牌照片、船名。' }, { t: '核对', d: '按目录核对零件号，提供替代品。' }, { t: '报价', d: '价格、交期和交货条件。' }, { t: '采购和质检', d: '采购并检查质量和文件。' }, { t: '交付', d: '发往港口或送上船。' }
+        ] },
+        { id: 'why', nav: '优势', kicker: '为什么选择 EQUIT', title: '可靠的供应', type: 'cards', items: [
+          { icon: 'globe', t: '中国供应商', d: '直接与制造商和经销商合作。' }, { icon: 'shield', t: '文件', d: '可按要求提供证书和随货文件。' }, { icon: 'clock', t: '交期', d: '报价中确定交期并跟踪货物。' }, { icon: 'users', t: '专人负责', d: '全程跟进您的需求。' }
+        ] },
+        { id: 'ports', nav: '港口', kicker: '地理', title: '交货港口', type: 'chips', items: ['符拉迪沃斯托克', '纳霍德卡', '东方港', '新罗西斯克', '圣彼得堡', '摩尔曼斯克', '上海', '宁波'], note: '港口列表待确认，其他港口可按需安排。' }
+      ],
+      contact: { nav: '联系', kicker: '需求', title: '发送您的清单', sub: '请注明船名、零件号或附上照片，我们将制作报价单。', items: [['电话', '+7 (000) 000-00-00'], ['邮箱', 'zakaz@equit'], ['Telegram / WhatsApp / 微信', '@equit'], ['集团', 'Importex']] },
+      form: { name: '姓名、公司、船名', contact: '电话、邮箱或微信', msg: '零件清单或需求描述', agree: '我同意根据以下文件处理我的个人数据：', policy: '隐私政策', send: '提交需求', ok: '谢谢！我们将制作报价并联系您。' },
+      footer: { legal: 'EQUIT 有限责任公司', req: ['公司信息待补充'], docs: '文件', sister: 'Importex — 中国船舶', group: 'Importex 集团', groupText: '船舶、船舶供应和对华贸易' },
+      cookie: '本网站使用 cookies 以正常运行。继续使用即表示您同意。',
+      policy: { title: '隐私政策', body: ['草稿。最终文本将附公司信息。', '我们仅为回复需求和签订合同处理您的姓名、联系方式和需求内容。'] }
+    }
+  }
+};
+</script>
+<script src="../shared/site.js"></script>
+</body>
+</html>

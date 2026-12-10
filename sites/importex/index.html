@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Импортекс — суда из Китая</title>
+  <meta name="description" content="Импортекс: поставка судов из Китая, строительство на верфях, судовые двигатели и оборудование." />
+  <link rel="stylesheet" href="../shared/site.css" />
+</head>
+<body>
+<div id="root"></div>
+<script>
+window.SITE = {
+  name: 'IMPORTEX',
+  logo: '../../brand/importex-logo.png',
+  accent: '#f2c14e',
+  hullText: 'IMPORTEX',
+  deck: 'crane',
+  sister: { href: '../equit/' },
+  langs: {
+    ru: {
+      metaTitle: 'Импортекс — суда из Китая: покупка, строительство, двигатели',
+      draft: 'Черновик сайта: тексты, контакты и реквизиты временные',
+      hero: {
+        kicker: 'Суда из Китая · Россия и весь мир',
+        title: 'Поставляем суда из Китая под ключ',
+        lead: 'Подбор и покупка судов, строительство на китайских верфях от закладки до сдачи, двигатели и судовое оборудование. Сопровождаем сделку от технического задания до перегона.',
+        cta1: 'Оставить заявку',
+        cta2: 'Типы судов',
+        stats: [['12 120 000 ¥', 'продажа кабелеукладочного судна'], ['RU · EN · 中文', 'работаем на трёх языках'], ['Россия и мир', 'поставка и перегон']]
+      },
+      sections: [
+        { id: 'ships', nav: 'Суда', kicker: 'Что поставляем', title: 'Суда разных типов', sub: 'Новые и бывшие в эксплуатации суда с китайских верфей и от судовладельцев. Подбираем под задачу, бюджет и класс.', type: 'cards', items: [
+          { icon: 'ship', t: 'Буксиры', d: 'Портовые, морские и рейдовые буксиры, буксиры-кантовщики.' },
+          { icon: 'box', t: 'Сухогрузы и балкеры', d: 'Суда для генеральных и навалочных грузов.' },
+          { icon: 'ship', t: 'Танкеры', d: 'Нефтеналивные, химовозы, бункеровщики.' },
+          { icon: 'crane', t: 'Земснаряды', d: 'Землесосные и черпаковые снаряды для дноуглубления.' },
+          { icon: 'anchor', t: 'Кабелеукладчики', d: 'Суда для прокладки подводных кабелей и трубопроводов.' },
+          { icon: 'wrench', t: 'Суда обеспечения', d: 'Снабженцы, многоцелевые и вспомогательные суда.' },
+          { icon: 'users', t: 'Пассажирские', d: 'Паромы, пассажирские и рабочие катера.' },
+          { icon: 'globe', t: 'Рыболовные', d: 'Траулеры и суда для рыбопромысла.' }
+        ] },
+        { id: 'build', nav: 'Строительство', kicker: 'Новостроение', title: 'Строительство судна на верфи', sub: 'Организуем постройку на проверенных верфях Китая и контролируем каждый этап.', type: 'steps', items: [
+          { t: 'Техническое задание', d: 'Назначение, район плавания, класс, бюджет и сроки.' },
+          { t: 'Подбор верфи', d: 'Сравниваем предложения верфей по цене, срокам и опыту.' },
+          { t: 'Контракт', d: 'Условия, график платежей, спецификация и гарантии.' },
+          { t: 'Закладка киля', d: 'Старт постройки, фото- и видеоотчёты.' },
+          { t: 'Постройка и надзор', d: 'Контроль качества и сроков на верфи.' },
+          { t: 'Ходовые испытания', d: 'Проверка судна в море и приёмка.' },
+          { t: 'Передача и перегон', d: 'Документы, регистрация и доставка судна заказчику.' }
+        ] },
+        { id: 'engines', nav: 'Двигатели', kicker: 'Оборудование', title: 'Двигатели и судовое оборудование', sub: 'Поставляем главные и вспомогательные двигатели и оборудование для новостроя, ремонта и модернизации.', type: 'cards', items: [
+          { icon: 'engine', t: 'Главные двигатели', d: 'Судовые дизели разной мощности, подбор под проект.' },
+          { icon: 'bolt', t: 'Дизель-генераторы', d: 'Вспомогательные и аварийные генераторы.' },
+          { icon: 'gear', t: 'Редукторы и валопроводы', d: 'Передачи, муфты, гребные винты.' },
+          { icon: 'radio', t: 'Навигация и автоматика', d: 'Навигационное оборудование и системы управления.' }
+        ] },
+        { id: 'projects', nav: 'Проекты', kicker: 'Выполненные проекты', title: 'Кабелеукладочное судно', type: 'case', badge: 'Проект выполнен', name: 'Продажа кабелеукладочного судна', price: '12 120 000 ¥', items: ['Подбор судна под задачу покупателя', 'Проверка технического состояния и документов', 'Сопровождение сделки до передачи'] },
+        { id: 'how', nav: '', kicker: 'Как мы работаем', title: 'Прозрачная сделка', type: 'cards', items: [
+          { icon: 'doc', t: 'Договор и проверка', d: 'Проверяем судно, документы и продавца до оплаты.' },
+          { icon: 'globe', t: 'Связь с Китаем', d: 'Переговоры с верфями и владельцами на китайском.' },
+          { icon: 'shield', t: 'Контроль на каждом этапе', d: 'Отчёты, фото и видео по ходу сделки.' },
+          { icon: 'truck', t: 'Доставка', d: 'Перегон или транспортировка до вашего порта.' }
+        ] }
+      ],
+      contact: { nav: 'Контакты', kicker: 'Связаться', title: 'Расскажите, какое судно нужно', sub: 'Опишите задачу: тип судна, год постройки, бюджет. Ответим с вариантами.', items: [['Телефон', '+7 (000) 000-00-00'], ['Почта', 'info@importex'], ['Telegram / WhatsApp / WeChat', '@importex'], ['Офисы', 'Москва · Шанхай']] },
+      form: { name: 'Имя и компания', contact: 'Телефон, почта или Telegram', topic: 'Что нужно', topics: ['Купить судно', 'Построить судно на верфи', 'Двигатель или оборудование', 'Другое'], msg: 'Опишите задачу', agree: 'Я согласен на обработку персональных данных в соответствии с', policy: 'Политикой обработки персональных данных', send: 'Отправить заявку', ok: 'Спасибо! Заявка принята, мы свяжемся с вами.' },
+      footer: { legal: 'ООО «Импортекс»', req: ['ИНН 0000000000 · ОГРН 0000000000000', 'Юридический адрес: уточняется'], docs: 'Документы', sister: 'ЭКВИТ — судовое снабжение', group: 'Группа Импортекс', groupText: 'Суда, снабжение и торговля с Китаем' },
+      cookie: 'Мы используем cookies, чтобы сайт работал корректно. Продолжая пользоваться сайтом, вы соглашаетесь с этим.',
+      policy: { title: 'Политика обработки персональных данных', body: ['Черновик. Окончательный текст будет подготовлен по 152-ФЗ с реквизитами компании.', 'Оператор: ООО «Импортекс» (реквизиты уточняются).', 'Обрабатываем имя, контакты и текст заявки только для ответа на заявку и заключения договора.', 'Данные не передаются третьим лицам, кроме случаев, предусмотренных законом. Отозвать согласие можно письмом на почту компании.'] }
+    },
+    en: {
+      metaTitle: 'Importex — ships from China: purchase, newbuilding, engines',
+      draft: 'Draft website: texts, contacts and company details are placeholders',
+      hero: { kicker: 'Ships from China · Russia and worldwide', title: 'Turnkey supply of ships from China', lead: 'Sourcing and purchase of vessels, newbuilding at Chinese shipyards from keel laying to delivery, marine engines and equipment. We handle the deal from specification to delivery voyage.', cta1: 'Send a request', cta2: 'Vessel types', stats: [['¥12,120,000', 'cable-laying vessel sold'], ['RU · EN · 中文', 'three working languages'], ['Russia & worldwide', 'supply and delivery']] },
+      sections: [
+        { id: 'ships', nav: 'Vessels', kicker: 'What we supply', title: 'Vessels of all types', sub: 'New and second-hand vessels from Chinese yards and owners, matched to your task, budget and class.', type: 'cards', items: [
+          { icon: 'ship', t: 'Tugs', d: 'Harbour, sea-going and escort tugs.' }, { icon: 'box', t: 'Cargo ships & bulkers', d: 'General and bulk cargo vessels.' }, { icon: 'ship', t: 'Tankers', d: 'Oil and chemical tankers, bunkering vessels.' }, { icon: 'crane', t: 'Dredgers', d: 'Suction and bucket dredgers.' }, { icon: 'anchor', t: 'Cable layers', d: 'Subsea cable and pipe-laying vessels.' }, { icon: 'wrench', t: 'Support vessels', d: 'Supply, multipurpose and auxiliary vessels.' }, { icon: 'users', t: 'Passenger', d: 'Ferries, passenger and crew boats.' }, { icon: 'globe', t: 'Fishing', d: 'Trawlers and fishing vessels.' }
+        ] },
+        { id: 'build', nav: 'Newbuilding', kicker: 'Newbuilding', title: 'Building your ship at a yard', sub: 'We arrange construction at proven Chinese yards and supervise every stage.', type: 'steps', items: [
+          { t: 'Specification', d: 'Purpose, area, class, budget and timing.' }, { t: 'Yard selection', d: 'Comparing yards on price, time and track record.' }, { t: 'Contract', d: 'Terms, payment schedule, specification, warranty.' }, { t: 'Keel laying', d: 'Construction starts, photo and video reports.' }, { t: 'Construction & supervision', d: 'Quality and schedule control at the yard.' }, { t: 'Sea trials', d: 'Testing at sea and acceptance.' }, { t: 'Delivery', d: 'Documents, registration and delivery voyage.' }
+        ] },
+        { id: 'engines', nav: 'Engines', kicker: 'Equipment', title: 'Engines and marine equipment', sub: 'Main and auxiliary engines and equipment for newbuilding, repair and retrofit.', type: 'cards', items: [
+          { icon: 'engine', t: 'Main engines', d: 'Marine diesels of various power.' }, { icon: 'bolt', t: 'Generator sets', d: 'Auxiliary and emergency generators.' }, { icon: 'gear', t: 'Gearboxes & shafting', d: 'Transmissions, couplings, propellers.' }, { icon: 'radio', t: 'Navigation & automation', d: 'Navigation equipment and control systems.' }
+        ] },
+        { id: 'projects', nav: 'Projects', kicker: 'Completed projects', title: 'Cable-laying vessel', type: 'case', badge: 'Completed', name: 'Sale of a cable-laying vessel', price: '¥12,120,000', items: ['Vessel matched to the buyer’s task', 'Technical and document inspection', 'Deal support until handover'] },
+        { id: 'how', nav: '', kicker: 'How we work', title: 'A transparent deal', type: 'cards', items: [
+          { icon: 'doc', t: 'Contract & checks', d: 'We inspect vessel, papers and seller before payment.' }, { icon: 'globe', t: 'China on our side', d: 'Negotiations with yards and owners in Chinese.' }, { icon: 'shield', t: 'Control at every step', d: 'Reports, photos and video throughout.' }, { icon: 'truck', t: 'Delivery', d: 'Delivery voyage or transport to your port.' }
+        ] }
+      ],
+      contact: { nav: 'Contacts', kicker: 'Contact', title: 'Tell us what vessel you need', sub: 'Describe the task: type, year built, budget. We will reply with options.', items: [['Phone', '+7 (000) 000-00-00'], ['Email', 'info@importex'], ['Telegram / WhatsApp / WeChat', '@importex'], ['Offices', 'Moscow · Shanghai']] },
+      form: { name: 'Name and company', contact: 'Phone, email or Telegram', topic: 'You need', topics: ['Buy a vessel', 'Build a vessel', 'Engine or equipment', 'Other'], msg: 'Describe your task', agree: 'I agree to the processing of my personal data under the', policy: 'Privacy Policy', send: 'Send request', ok: 'Thank you! We will contact you shortly.' },
+      footer: { legal: 'Importex LLC', req: ['Company details to be added'], docs: 'Documents', sister: 'EQUIT — ship supply', group: 'Importex Group', groupText: 'Ships, ship supply and China trade' },
+      cookie: 'We use cookies to make this site work. By continuing you agree to this.',
+      policy: { title: 'Privacy Policy', body: ['Draft. The final text will be prepared with the company details.', 'We process your name, contacts and request only to answer it and conclude a contract.'] }
+    },
+    zh: {
+      metaTitle: 'Importex — 中国船舶：买卖、新造船、发动机',
+      draft: '网站草稿：文字、联系方式和公司信息为临时内容',
+      hero: { kicker: '中国船舶 · 俄罗斯及全球', title: '一站式从中国采购船舶', lead: '船舶选型与采购，在中国船厂新造船（从铺龙骨到交船），船用发动机和设备。从技术要求到交船航行全程服务。', cta1: '提交需求', cta2: '船舶类型', stats: [['¥12,120,000', '已售出电缆敷设船'], ['RU · EN · 中文', '三种工作语言'], ['俄罗斯及全球', '供货与交船']] },
+      sections: [
+        { id: 'ships', nav: '船舶', kicker: '我们供应', title: '各类船舶', sub: '来自中国船厂和船东的新船及二手船，按任务、预算和船级匹配。', type: 'cards', items: [
+          { icon: 'ship', t: '拖船', d: '港作、远洋及护航拖船。' }, { icon: 'box', t: '散货船', d: '杂货船和散货船。' }, { icon: 'ship', t: '油轮', d: '油船、化学品船、加油船。' }, { icon: 'crane', t: '挖泥船', d: '耙吸式和链斗式挖泥船。' }, { icon: 'anchor', t: '电缆敷设船', d: '海底电缆及管道敷设船。' }, { icon: 'wrench', t: '工作船', d: '供应船、多用途船和辅助船。' }, { icon: 'users', t: '客船', d: '渡轮、客船和交通艇。' }, { icon: 'globe', t: '渔船', d: '拖网渔船和捕捞船。' }
+        ] },
+        { id: 'build', nav: '新造船', kicker: '新造船', title: '在船厂建造您的船', sub: '我们在可靠的中国船厂安排建造并监督每个阶段。', type: 'steps', items: [
+          { t: '技术要求', d: '用途、航区、船级、预算和工期。' }, { t: '选择船厂', d: '比较价格、工期和经验。' }, { t: '合同', d: '条款、付款计划、规格书和保修。' }, { t: '铺龙骨', d: '开工建造，照片和视频报告。' }, { t: '建造与监造', d: '在船厂控制质量和进度。' }, { t: '试航', d: '海上试验和验收。' }, { t: '交船', d: '文件、登记和交船航行。' }
+        ] },
+        { id: 'engines', nav: '发动机', kicker: '设备', title: '发动机和船舶设备', sub: '为新造船、维修和改装提供主机、辅机和设备。', type: 'cards', items: [
+          { icon: 'engine', t: '主机', d: '各种功率的船用柴油机。' }, { icon: 'bolt', t: '发电机组', d: '辅助及应急发电机。' }, { icon: 'gear', t: '齿轮箱和轴系', d: '传动、联轴器、螺旋桨。' }, { icon: 'radio', t: '导航与自动化', d: '导航设备和控制系统。' }
+        ] },
+        { id: 'projects', nav: '项目', kicker: '已完成项目', title: '电缆敷设船', type: 'case', badge: '已完成', name: '电缆敷设船销售', price: '¥12,120,000', items: ['按买方需求选船', '技术状况和文件检查', '交易全程服务直至交船'] },
+        { id: 'how', nav: '', kicker: '工作方式', title: '透明的交易', type: 'cards', items: [
+          { icon: 'doc', t: '合同与检查', d: '付款前检查船舶、文件和卖方。' }, { icon: 'globe', t: '中文沟通', d: '用中文与船厂和船东谈判。' }, { icon: 'shield', t: '全程把控', d: '全程提供报告、照片和视频。' }, { icon: 'truck', t: '交付', d: '交船航行或运输至您的港口。' }
+        ] }
+      ],
+      contact: { nav: '联系', kicker: '联系我们', title: '告诉我们您需要什么船', sub: '请描述需求：船型、建造年份、预算。我们将回复方案。', items: [['电话', '+7 (000) 000-00-00'], ['邮箱', 'info@importex'], ['Telegram / WhatsApp / 微信', '@importex'], ['办公室', '莫斯科 · 上海']] },
+      form: { name: '姓名和公司', contact: '电话、邮箱或微信', topic: '需求', topics: ['购买船舶', '新造船', '发动机或设备', '其他'], msg: '请描述您的需求', agree: '我同意根据以下文件处理我的个人数据：', policy: '隐私政策', send: '提交需求', ok: '谢谢！我们会尽快联系您。' },
+      footer: { legal: 'Importex 有限责任公司', req: ['公司信息待补充'], docs: '文件', sister: 'EQUIT — 船舶供应', group: 'Importex 集团', groupText: '船舶、船舶供应和对华贸易' },
+      cookie: '本网站使用 cookies 以正常运行。继续使用即表示您同意。',
+      policy: { title: '隐私政策', body: ['草稿。最终文本将附公司信息。', '我们仅为回复需求和签订合同处理您的姓名、联系方式和需求内容。'] }
+    }
+  }
+};
+</script>
+<script src="../shared/site.js"></script>
+</body>
+</html>
