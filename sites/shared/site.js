@@ -41,7 +41,7 @@
     if (sec.type === 'cards') body = `<div class="grid">${sec.items.map((it) => `<div class="card">${icon(it.icon)}<h3>${esc(it.t)}</h3><p>${esc(it.d)}</p></div>`).join('')}</div>`;
     if (sec.type === 'steps') body = `<div class="steps">${sec.items.map((it) => `<div class="step"><h3>${esc(it.t)}</h3><p>${esc(it.d)}</p></div>`).join('')}</div>`;
     if (sec.type === 'chips') body = `<div class="chips">${sec.items.map((t) => `<span>${esc(t)}</span>`).join('')}</div>${sec.note ? `<p class="sub" style="margin-top:20px">${esc(sec.note)}</p>` : ''}`;
-    if (sec.type === 'case') body = `<div class="case"><div><span class="badge">${esc(sec.badge)}</span><h3 style="font-size:26px;margin:14px 0 6px">${esc(sec.name)}</h3><div class="price">${esc(sec.price)}</div><ul>${sec.items.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div><div>${S.photos?.case ? `<img class="case-photo" src="${S.photos.case}" alt="${esc(sec.name)}" loading="lazy">` : SHIP}</div></div>`;
+    if (sec.type === 'case') body = `<div class="case"><div><span class="badge">${esc(sec.badge)}</span><h3 style="font-size:26px;margin:14px 0 6px">${esc(sec.name)}</h3>${sec.price ? `<div class="price">${esc(sec.price)}</div>` : ''}<ul>${sec.items.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div><div>${S.photos?.case ? `<img class="case-photo" src="${S.photos.case}" alt="${esc(sec.name)}" loading="lazy">` : SHIP}</div></div>`;
     return `<section class="block${i % 2 ? ' alt' : ''}" id="${sec.id}"><div class="wrap"><div class="kicker">${esc(sec.kicker)}</div><h2>${esc(sec.title)}</h2>${sec.sub ? `<p class="sub">${esc(sec.sub)}</p>` : ''}${body}</div></section>`;
   }
 
