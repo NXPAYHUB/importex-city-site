@@ -9,6 +9,11 @@ for (const line of fs.readFileSync(path.join(DIR, '.env'), 'utf8').split('\n')) 
   const m = line.match(/^\s*([A-Z_]+)\s*=\s*(.*)\s*$/);
   if (m) process.env[m[1]] = m[2];
 }
+function apiKey() {
+  const k = (process.env.ANTHROPIC_API_KEY || '').trim();
+  if (!/^sk-ant-[\x21-\x7e]+$/.test(k)) throw new Error('на сервере неверный ключ Claude. Обновите его командой из инструкции (… | bash -s key)');
+  return k;
+}
 const MODEL = process.env.CLAUDE_MODEL || 'claude-sonnet-5-5';
 const DATA = path.join(DIR, 'data');
 fs.mkdirSync(DATA, { recursive: true });
@@ -46,7 +51,7 @@ async function tg(bot, method, body) {
 async function claude(system, messages) {
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
-    headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+    headers: { 'x-api-key': apiKey(), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
     body: JSON.stringify({ model: MODEL, max_tokens: 900, system, messages })
   });
   const j = await res.json();
