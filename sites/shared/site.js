@@ -75,7 +75,7 @@
             <label>${esc(L.form.contact)}<input name="contact" required></label>
             ${L.form.topics ? `<label>${esc(L.form.topic)}<select name="topic">${L.form.topics.map((t) => `<option>${esc(t)}</option>`).join('')}</select></label>` : ''}
             <label>${esc(L.form.msg)}<textarea name="msg" required></textarea></label>
-            <label class="agree"><input type="checkbox" required><span>${esc(L.form.agree)} <a href="#" data-policy>${esc(L.form.policy)}</a></span></label>
+            <label class="agree"><input type="checkbox" required><span>${esc(L.form.agree)} <a href="#policy" data-policy>${esc(L.form.policy)}</a></span></label>
             <button class="btn" type="submit">${esc(L.form.send)}</button>
             <div class="ok" hidden>${esc(L.form.ok)}</div>
           </form>
@@ -83,10 +83,10 @@
       </div></section>
       <footer class="bottom"><div class="wrap">
         <div><b>${esc(L.footer.legal)}</b>${L.footer.req.map((r) => `${esc(r)}<br>`).join('')}</div>
-        <div><b>${esc(L.footer.docs)}</b><a href="#" data-policy>${esc(L.form.policy)}</a><br><a href="${esc(S.sister.href)}">${esc(L.footer.sister)}</a></div>
+        <div><b>${esc(L.footer.docs)}</b><a href="#policy" data-policy>${esc(L.form.policy)}</a><br><a href="${esc(S.sister.href)}">${esc(L.footer.sister)}</a></div>
         <div><b>${esc(L.footer.group)}</b>${esc(L.footer.groupText)}<br>© ${new Date().getFullYear()} ${esc(S.name)}</div>
       </div></footer>
-      ${localStorage.getItem('cookie-ok') ? '' : `<div class="cookie"><span>${esc(L.cookie)}</span><button class="btn" type="button" id="cookie-ok">OK</button></div>`}
+      ${localStorage.getItem('cookie-ok') ? '' : `<div class="cookie"><span>${esc(L.cookie)}</span><button class="btn" type="button" id="cookie-ok">✕</button></div>`}
       <dialog class="policy" id="policy"><h2>${esc(L.policy.title)}</h2>${L.policy.body.map((p) => `<p>${esc(p)}</p>`).join('')}<button class="btn" type="button" id="policy-close">OK</button></dialog>`;
     document.querySelectorAll('.langs button').forEach((b) => { b.onclick = () => { localStorage.setItem('lang', b.dataset.l); render(b.dataset.l); }; });
     document.querySelectorAll('[data-policy]').forEach((a) => { a.onclick = (e) => { e.preventDefault(); document.getElementById('policy').showModal(); }; });
