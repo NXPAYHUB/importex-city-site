@@ -63,9 +63,63 @@ function newTask(botKey, text, from) {
   return t;
 }
 
+// ---------- group «Офис Импортекс»: bots discuss a task in front of the team ----------
+const DEPT_TOPIC = { ships: 'Суда · Импортекс', equit: 'Снабжение · ЭКВИТ', office: 'Общее' };
+function say(botKey, text, threadId) {
+  const body = { chat_id: state.group, text: text.slice(0, 4000) };
+  const tid = threadId ?? state.topics?.[botKey];
+  if (tid) body.message_thread_id = tid;
+  return tg(BOTS[botKey], 'sendMessage', body);
+}
+async function setupGroup(chat) {
+  state.group = chat.id; state.topics = {};
+  if (chat.is_forum) {
+    for (const [k, name] of Object.entries(DEPT_TOPIC)) {
+      try { const t = await tg(BOTS.office, 'createForumTopic', { chat_id: chat.id, name }); state.topics[k] = t.message_thread_id; } catch (e) { console.error('topic', e.message); }
+    }
+  }
+  save('state.json', state);
+}
+async function groupFlow(msg, text) {
+  const who = msg.from.first_name || 'Сотрудник';
+  // 1. the office decides who does it
+  let route = { dept: 'office', brief: text };
+  try {
+    const raw = await claude(`${COMMON}\nТы распределяешь задачи. Ответь только JSON без пояснений: {"dept":"ships"|"equit"|"office","brief":"задача для отдела в 1-2 предложениях"}. ships — суда, верфи, двигатели, продажа судов. equit — запчасти, снабжение, КП по запчастям, логистика запчастей. office — всё остальное.`, [{ role: 'user', content: text }]);
+    route = { ...route, ...JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)) };
+  } catch (e) { console.error('route', e.message); }
+  const dept = BOTS[route.dept] ? route.dept : 'office';
+  const task = newTask(dept, text, who);
+  const tid = state.topics?.[dept];
+  await say('office', `${task.id} · принято от ${who}.\n${dept === 'office' ? 'Беру сам.' : `Передаю отделу ${BOTS[dept].name}:`} ${route.brief}`, tid);
+  // 2. the department works
+  const work = await claude(BOTS[dept].system, [{ role: 'user', content: `Задача ${task.id} от ${who}: ${text}\nКратко от руководителя офиса: ${route.brief}` }]).catch((e) => `Ошибка: ${e.message}`);
+  await say(dept, `${task.id} · ${work}`, tid);
+  task.status = 'review'; save('tasks.json', tasks);
+  if (dept === 'office') return;
+  // 3. the office checks and coaches, the department answers once
+  const review = await claude(`${COMMON}\nТы руководитель AI-офиса и проверяешь работу отдела. Коротко (до 5 пунктов): что хорошо, чего не хватает, какой следующий шаг. Если всё готово, начни со слова «Принято».`, [{ role: 'user', content: `Задача: ${text}\n\nОтвет отдела ${BOTS[dept].name}:\n${work}` }]).catch((e) => `Ошибка проверки: ${e.message}`);
+  await say('office', `${task.id} · проверка:\n${review}`, tid);
+  if (!/^принято/i.test(review.trim())) {
+    const fix = await claude(BOTS[dept].system, [{ role: 'user', content: `Задача: ${text}\n\nТвой ответ:\n${work}\n\nЗамечания руководителя:\n${review}\n\nДополни ответ по замечаниям, кратко.` }]).catch((e) => `Ошибка: ${e.message}`);
+    await say(dept, `${task.id} · доработал:\n${fix}`, tid);
+  }
+  if (state.owner) tg(BOTS.office, 'sendMessage', { chat_id: state.owner, text: `${task.id} обсуждена в группе (${BOTS[dept].name}). Нужна ваша проверка: /done ${task.id}, когда всё ок.` }).catch(() => {});
+}
+
 async function handle(botKey, bot, msg) {
   const chatId = msg.chat.id, uid = msg.from.id, text = (msg.text || msg.caption || '').trim();
   if (!text) return;
+  if (msg.chat.type === 'group' || msg.chat.type === 'supergroup') {
+    if (botKey !== 'office' || msg.from.is_bot) return;
+    if (text.startsWith('/setgroup')) {
+      if (uid !== state.owner) return tg(bot, 'sendMessage', { chat_id: chatId, text: 'Подключить группу может только владелец.' });
+      await setupGroup(msg.chat);
+      return tg(bot, 'sendMessage', { chat_id: chatId, text: `Группа подключена как «Офис Импортекс».${msg.chat.is_forum ? ' Созданы темы: Суда, Снабжение, Общее.' : ''} Пишите сюда задачи, отделы обсудят их здесь.` });
+    }
+    if (chatId !== state.group || !allowed(uid) || text.startsWith('/')) return;
+    return groupFlow(msg, text);
+  }
   if (text === '/start' && botKey === 'office' && !state.owner) {
     state.owner = uid; save('state.json', state);
     return tg(bot, 'sendMessage', { chat_id: chatId, text: 'Вы назначены владельцем AI-офиса Импортекс. Пишите задачи сюда или ботам отделов. Команды: /tasks — задачи, /report — сводка, /allow ID — дать доступ сотруднику.' });
