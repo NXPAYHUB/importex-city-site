@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Башня IMPORTEX</title>
+<meta name="claude:search" content="Интерактивная башня штаб-квартиры IMPORTEX в портовом городе. Справа список этажей, по нажатию камера подлетает к этажу и показывает его сверху в разрезе с пронумерованными комнатами. Тёмный вечерний стиль, фотореалистичные рендеры, похоже на сайт продажи пентхаусов.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: вечерний премиальный шоурум, тихо и уверенно
+   IDEA: буклет продажи пентхаусов, только этажи принадлежат команде
+   PICTURE: фото-рендер башни на всю сцену, этажи по клику
+   COLOUR and TYPE: глубокий графит, тёплое золото окон, белый текст; Manrope
+   LAYOUT: сцена на весь экран, панель этажей справа, вкладки сверху */
+:root{color-scheme:dark;--bg:#0b0d10;--ink:#f4f1ea;--mute:#a9a49a;--gold:#e8b86a;--glass:rgba(14,16,20,.62);--line:rgba(255,255,255,.12)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Manrope,system-ui,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer}
+.top{position:fixed;inset:0 0 auto 0;z-index:20;display:flex;align-items:center;gap:12px;padding:14px max(2vw,14px);pointer-events:none}
+.top>*{pointer-events:auto}
+.brand{font-weight:800;letter-spacing:.02em;font-size:15px;line-height:1.1}
+.brand small{display:block;font-weight:400;color:var(--mute);font-size:12px;letter-spacing:0}
+.tabs{display:flex;gap:4px;margin:0 auto;background:var(--glass);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:99px;padding:4px}
+.tabs button{border:0;background:none;padding:8px 16px;border-radius:99px;font-size:13px;min-height:36px}
+.tabs button[aria-pressed=true]{background:var(--ink);color:#111}
+.badge{font-size:12px;color:var(--mute);background:var(--glass);border:1px solid var(--line);border-radius:99px;padding:7px 12px;backdrop-filter:blur(14px)}
+.stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#07080a}
+.frame{position:relative;flex:none;width:max(100vw,calc(100vh*1.787));aspect-ratio:1344/752}
+.view{position:absolute;inset:0;transition:opacity .7s ease,transform 1.2s cubic-bezier(.6,.05,.2,1),filter 1.2s}
+.view img{width:100%;height:100%;display:block;user-select:none;-webkit-user-drag:none}
+#tower img{animation:drift 26s ease-in-out infinite alternate;transform-origin:50% 60%}
+@keyframes drift{from{transform:scale(1)}to{transform:scale(1.05) translateY(-1%)}}
+.fog{position:absolute;inset:0;pointer-events:none;background:radial-gradient(40% 18% at 20% 62%,rgba(255,236,220,.16),transparent 70%),radial-gradient(45% 16% at 80% 58%,rgba(255,230,215,.13),transparent 70%);animation:fog 18s linear infinite alternate;mix-blend-mode:screen}
+@keyframes fog{from{transform:translateX(-4%)}to{transform:translateX(4%)}}
+.band{position:absolute;left:39.6%;width:28%;border:1px solid rgba(232,184,106,0);background:rgba(232,184,106,0);border-radius:4px;transition:.3s;cursor:pointer}
+.band:hover,.band.on{border-color:rgba(232,184,106,.9);background:rgba(232,184,106,.16);box-shadow:0 0 30px rgba(232,184,106,.35)}
+.band .tag{position:absolute;right:calc(100% + 10px);top:50%;transform:translateY(-50%);white-space:nowrap;font-size:12px;background:var(--glass);border:1px solid var(--line);padding:4px 10px;border-radius:99px;opacity:0;transition:.3s;backdrop-filter:blur(10px)}
+.band:hover .tag,.band.on .tag{opacity:1}
+#floor{opacity:0;pointer-events:none;transform:scale(1.14)}
+body.infloor #floor{opacity:1;pointer-events:auto;transform:scale(1)}
+body.infloor #tower{opacity:0;pointer-events:none;filter:blur(6px)}
+.hot{position:absolute;transform:translate(-50%,-50%) scale(.4);opacity:0;width:34px;height:34px;border-radius:50%;border:2px solid #fff;background:rgba(15,17,20,.72);font-weight:800;font-size:12px;display:grid;place-items:center;backdrop-filter:blur(6px);transition:transform .45s cubic-bezier(.3,1.6,.5,1),opacity .3s}
+.hot::after{content:"";position:absolute;inset:-7px;border-radius:50%;border:1px solid rgba(255,255,255,.55);animation:ping 2.4s infinite}
+@keyframes ping{from{transform:scale(.8);opacity:1}to{transform:scale(1.6);opacity:0}}
+body.infloor .hot{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.hot:hover,.hot:focus-visible{background:var(--gold);color:#111;outline:none}
+.hot span{position:absolute;left:calc(100% + 8px);top:50%;transform:translateY(-50%);white-space:nowrap;font-size:12px;font-weight:600;background:var(--glass);padding:4px 10px;border-radius:99px;border:1px solid var(--line);opacity:0;transition:.2s;pointer-events:none}
+.hot:hover span,.hot:focus-visible span{opacity:1}
+.panel{position:fixed;z-index:15;right:max(2vw,14px);top:72px;width:290px;max-height:calc(100vh - 96px);overflow:auto;background:var(--glass);backdrop-filter:blur(18px);border:1px solid var(--line);border-radius:18px;padding:14px}
+.panel h2{font-size:12px;color:var(--mute);font-weight:600;margin:4px 6px 8px}
+.fl{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;text-align:left;padding:9px 10px;border-radius:12px;min-height:44px}
+.fl:hover,.fl.on{background:rgba(255,255,255,.09)}
+.fl.on{box-shadow:inset 0 0 0 1px rgba(232,184,106,.7)}
+.fl b{font-weight:600;display:block;font-size:14px}
+.fl i{font-style:normal;color:var(--mute);font-size:12px}
+.fl .n{flex:none;width:34px;font-variant-numeric:tabular-nums;color:var(--gold);font-weight:800;font-size:13px}
+.panel{transition:width .35s}
+@media (min-width:761px){body.infloor .panel:not(:hover):not(:focus-within){width:66px}body.infloor .panel:not(:hover):not(:focus-within) .fl>span:last-child,body.infloor .panel:not(:hover):not(:focus-within) h2{display:none}}
+.fl[disabled]{opacity:.45;cursor:default}
+.info{position:fixed;z-index:15;left:max(2vw,14px);bottom:max(2vh,14px);width:min(400px,calc(100vw - 28px));background:var(--glass);backdrop-filter:blur(18px);border:1px solid var(--line);border-radius:18px;padding:16px 18px}
+.info h1{font-size:22px;line-height:1.1;margin:0 0 4px}
+.info p{margin:0;color:var(--mute);font-size:13.5px}
+.info .row{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:rgba(255,255,255,.06);border-radius:99px;padding:8px 14px;min-height:38px;font-size:13px}
+.btn.pri{background:var(--ink);color:#111;border-color:var(--ink);font-weight:600}
+.room{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:rgba(5,6,8,.6);backdrop-filter:blur(8px);opacity:0;pointer-events:none;transition:.35s}
+.room.open{opacity:1;pointer-events:auto}
+.card{width:min(860px,94vw);background:#121419;border:1px solid var(--line);border-radius:20px;overflow:hidden;transform:translateY(16px) scale(.97);transition:.4s cubic-bezier(.2,.9,.3,1)}
+.room.open .card{transform:none}
+.pano{height:min(52vh,440px);background-repeat:no-repeat;background-size:330%;animation:pan 16s ease-in-out infinite alternate}
+@keyframes pan{from{background-position:var(--x0) var(--y)}to{background-position:var(--x1) var(--y)}}
+.card .body{display:flex;gap:16px;align-items:flex-end;justify-content:space-between;padding:16px 20px;flex-wrap:wrap}
+.card h3{margin:0;font-size:20px}
+.card p{margin:2px 0 0;color:var(--mute);font-size:13.5px;max-width:520px}
+.demo{display:inline-block;margin-top:8px;font-size:11.5px;color:#111;background:var(--gold);border-radius:99px;padding:2px 9px;font-weight:600}
+.empty{position:absolute;inset:0;display:grid;pointer-events:none;place-items:center;text-align:center;color:var(--mute);font-size:14px;padding:20px}
+.empty[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition-duration:.01s!important}}
+@media (max-width:760px){
+  .tabs{display:none}
+  .panel{top:auto;bottom:0;right:0;left:0;width:auto;max-height:36vh;border-radius:18px 18px 0 0}
+  .info{bottom:calc(36vh + 10px)}
+  .frame{width:max(100vw,calc(64vh*1.787))}
+  .stage{align-items:flex-start;padding-top:56px}
+  .frame{transform:translateX(-7%)}
+  .badge{display:none}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">IMPORTEX<small>штаб и центр управления</small></div>
+  <nav class="tabs" aria-label="Разделы">
+    <button data-tab="tower" aria-pressed="true">Башня</button>
+    <button data-tab="floors" aria-pressed="false">Этажи</button>
+    <button data-tab="lobby" aria-pressed="false">Вход</button>
+  </nav>
+  <span class="badge">Предпросмотр · не опубликовано</span>
+</header>
+
+<main class="stage">
+  <div class="frame" id="frame">
+    <div class="view" id="tower"><img src="img/tower.jpg" alt="Башня IMPORTEX на закате у порта"><div class="fog"></div><div id="bands"></div></div>
+    <div class="view" id="floor"><img id="floorImg" alt=""><div id="hots"></div><div class="empty" id="empty" hidden></div></div>
+  </div>
+</main>
+
+<aside class="panel" aria-label="Этажи">
+  <h2>Выберите этаж</h2>
+  <div id="list"></div>
+</aside>
+
+<section class="info" id="info">
+  <h1 id="iTitle">Башня IMPORTEX</h1>
+  <p id="iText">Штаб группы у головы гавани. Нажмите на этаж в списке или на самой башне, чтобы подлететь и заглянуть внутрь.</p>
+  <div class="row" id="iRow"></div>
+</section>
+
+<div class="room" id="room" role="dialog" aria-modal="true" aria-labelledby="rTitle">
+  <div class="card">
+    <div class="pano" id="pano"></div>
+    <div class="body">
+      <div><h3 id="rTitle"></h3><p id="rText"></p><span class="demo">Демо-вид. Реальные задачи появятся после подключения центра задач</span></div>
+      <button class="btn pri" id="rClose">Закрыть</button>
+    </div>
+  </div>
+</div>
+
+<script>
+{
+const FLOORS=[
+ {id:'nikita',n:'40',name:'Никита',role:'Китай и общее управление',band:[3.5,17],img:'img/floor-nikita.jpg',
+  rooms:[
+   [22,52,'Кабинет','Рабочий стол Никиты, решения по всем направлениям, список «Ждёт моего решения».'],
+   [43,30,'Переговорная','Созвоны с поставщиками и партнёрами, разбор сделок.'],
+   [45,52,'Личные AI-агенты','Рабочие места личных агентов Никиты: сводка дня, черновики писем, контроль сроков.'],
+   [63,27,'Кухня','Кухня-остров и барная стойка.'],
+   [57,40,'Лаунж и бильярд','Зона отдыха и неформальных встреч.'],
+   [86,30,'Терраса с бассейном','Открытая терраса над гаванью.']]},
+ {id:'vyacheslav',n:'38',name:'Вячеслав',role:'Россия, «Альянс» и партнёры',band:[17.5,24],img:'img/floor-vyacheslav.jpg',
+  rooms:[
+   [63,27,'Кабинет','Работа с российскими партнёрами и «Альянсом».'],
+   [66,47,'Переговорная','Круглый стол для встреч с партнёрами.'],
+   [30,55,'Личные AI-агенты','Агенты Вячеслава: переписка с партнёрами, сводки, напоминания.'],
+   [22,32,'Лаунж','Диваны и кофе-бар.'],
+   [45,69,'Терраса','Терраса с видом на порт.']]},
+ {id:'larisa',n:'36',name:'Лариса',role:'Главный бухгалтер',band:[24.5,31],img:'img/floor-larisa.jpg',
+  rooms:[
+   [67,32,'Кабинет','Рабочее место главного бухгалтера: оплаты, акты, отчётность.'],
+   [42,22,'Архив','Закрытый архив документов с доступом только у бухгалтерии.'],
+   [21,32,'Личные AI-агенты','Агенты Ларисы: сверка счетов, напоминания о сроках, черновики документов. Любая оплата только после подтверждения человеком.'],
+   [25,55,'Переговорная','Встречи по финансам и договорам.'],
+   [48,58,'Чайный уголок','Кресла и чай.'],
+   [74,62,'Терраса','Терраса с видом на порт.']]},
+ {id:'china',n:'34',name:'Слава и Витя',role:'Команда в Китае, два кабинета',band:[31.5,37.5],img:'img/floor-china.jpg',
+  rooms:[
+   [20,40,'Кабинет Славы','Отдельный кабинет: свои задачи, свои агенты, свой доступ.'],
+   [51,42,'Общая зона','Общий стол и карта Китая для совместной работы.'],
+   [72,38,'Кабинет Вити','Отдельный кабинет: свои задачи, свои агенты, свой доступ.']]},
+ {id:'depts',n:'20–30',name:'Отделы AI-агентов',role:'Снабжение, поставщики, CRM, логистика',band:[38,63],img:'img/floor-depts.jpg',
+  rooms:[
+   [30,44,'Снабжение ЭКВИТ','Агенты принимают заявку, разбирают позиции и ведут её до КП. Подключаются на этапе 3.'],
+   [44,58,'Поиск поставщиков','Агенты ищут поставщиков, готовят запросы и сводят ответы в таблицу сравнения. Этап 3.'],
+   [73,37,'CRM','Заявки, клиенты, поставщики и вся история. Основа центра задач. Этап 2–3.'],
+   [63,53,'Логистика','Варианты доставки и сроки для КП. Этап 3.'],
+   [39,24,'Экран отдела','Общая сводка: сколько заявок в работе и что ждёт решения человека.'],
+   [12,33,'Переговорная','Разбор сложных заявок с людьми.']]},
+ {id:'lobby',n:'1',name:'Вход и лобби',role:'Приём гостей',band:[85,96],img:'img/lobby.jpg',
+  rooms:[
+   [43,72,'Ресепшен','Точка входа: здесь гость или новый сотрудник получает доступ к своему этажу.'],
+   [58,42,'Лобби','Двухсветное лобби с лифтами на этажи.'],
+   [75,75,'Подъезд','Подъезд с набережной порта.']]}
+];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let cur=null;
+$('#list').innerHTML=FLOORS.map(f=>`<button class="fl" data-f="${f.id}"><span class="n">${f.n}</span><span><b>${esc(f.name)}</b><i>${esc(f.role)}</i></span></button>`).join('');
+$('#bands').innerHTML=FLOORS.map(f=>`<div class="band" data-f="${f.id}" style="top:${f.band[0]}%;height:${f.band[1]-f.band[0]}%"><span class="tag">${esc(f.name)}</span></div>`).join('');
+const mark=id=>document.querySelectorAll('[data-f]').forEach(e=>e.classList.toggle('on',e.dataset.f===id));
+document.querySelectorAll('[data-f]').forEach(e=>{
+  e.addEventListener('mouseenter',()=>{if(!cur)mark(e.dataset.f)});
+  e.addEventListener('mouseleave',()=>{if(!cur)mark(null)});
+  e.addEventListener('click',()=>enter(e.dataset.f));
+});
+function setTab(t){document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===t))}
+function info(title,text,buttons){$('#iTitle').textContent=title;$('#iText').textContent=text;$('#iRow').innerHTML=buttons||''}
+function enter(id){
+  const f=FLOORS.find(x=>x.id===id);if(!f)return;
+  cur=f;mark(id);setTab(id==='lobby'?'lobby':'floors');
+  const tw=$('#tower');const cy=(f.band[0]+f.band[1])/2;
+  tw.style.transformOrigin=`53.7% ${cy}%`;tw.style.transform='scale(2.6)';
+  const img=$('#floorImg');img.alt=`${f.name}: этаж в разрезе`;
+  const show=()=>{
+    $('#hots').innerHTML=f.rooms.map((r,i)=>`<button class="hot" style="left:${r[0]}%;top:${r[1]}%;transition-delay:${.25+i*.08}s" data-r="${i}">${String(i+1).padStart(2,'0')}<span>${esc(r[2])}</span></button>`).join('');
+    document.querySelectorAll('.hot').forEach(h=>h.addEventListener('click',()=>openRoom(f,+h.dataset.r)));
+    document.body.classList.add('infloor');
+  };
+  img.onload=()=>{$('#empty').hidden=true;setTimeout(show,450)};
+  img.onerror=()=>{$('#empty').hidden=false;$('#empty').textContent='Рендер этого этажа ещё готовится';setTimeout(show,450)};
+  img.src=f.img;
+  info(`${f.n} · ${f.name}`,`${f.role}. Нажмите на номер комнаты, чтобы заглянуть внутрь.`,'<button class="btn" id="back">← К башне</button>'+next(f));
+  $('#back').onclick=leave;const nb=$('#next');if(nb)nb.onclick=()=>enter(nb.dataset.id);
+}
+function next(f){const i=FLOORS.indexOf(f),n=FLOORS[i+1];return n?`<button class="btn" id="next" data-id="${n.id}">Ниже: ${esc(n.name)}</button>`:''}
+function leave(){
+  cur=null;mark(null);setTab('tower');document.body.classList.remove('infloor');
+  const tw=$('#tower');tw.style.transform='';
+  info('Башня IMPORTEX','Штаб группы у головы гавани. Нажмите на этаж в списке или на самой башне, чтобы подлететь и заглянуть внутрь.');
+}
+function openRoom(f,i){
+  const r=f.rooms[i],p=$('#pano');
+  p.style.backgroundImage=`url("${f.img}")`;
+  p.style.setProperty('--y',r[1]+'%');p.style.setProperty('--x0',Math.max(0,r[0]-8)+'%');p.style.setProperty('--x1',Math.min(100,r[0]+8)+'%');
+  $('#rTitle').textContent=`${String(i+1).padStart(2,'0')} · ${r[2]}`;$('#rText').textContent=r[3];
+  $('#room').classList.add('open');$('#rClose').focus();
+}
+const closeRoom=()=>$('#room').classList.remove('open');
+$('#rClose').onclick=closeRoom;$('#room').addEventListener('click',e=>{if(e.target.id==='room')closeRoom()});
+addEventListener('keydown',e=>{if(e.key!=='Escape')return;if($('#room').classList.contains('open'))closeRoom();else if(cur)leave()});
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{const t=b.dataset.tab;if(t==='tower')leave();else if(t==='lobby')enter('lobby');else enter(cur&&cur.id!=='lobby'?cur.id:'nikita')});
+}
+</script>
+</body>
+</html>
