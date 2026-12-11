@@ -19,7 +19,19 @@ const MODEL = process.env.CLAUDE_MODEL || 'claude-sonnet-5-5';
 const DATA = path.join(DIR, 'data');
 fs.mkdirSync(DATA, { recursive: true });
 const load = (f, d) => { try { return JSON.parse(fs.readFileSync(path.join(DATA, f), 'utf8')); } catch { return d; } };
-const save = (f, v) => fs.writeFileSync(path.join(DATA, f), JSON.stringify(v, null, 2));
+// atomic write: a crash mid-write never leaves a half-written JSON file
+const save = (f, v) => { const p = path.join(DATA, f); fs.writeFileSync(`${p}.tmp`, JSON.stringify(v, null, 2)); fs.renameSync(`${p}.tmp`, p); };
+// daily backup of every data file into data/backup/<date>/, the last 14 days are kept
+function backup() {
+  const day = new Date().toISOString().slice(0, 10), dir = path.join(DATA, 'backup', day);
+  if (fs.existsSync(dir)) return;
+  fs.mkdirSync(dir, { recursive: true });
+  for (const f of fs.readdirSync(DATA)) if (f.endsWith('.json') || f.endsWith('.md')) fs.copyFileSync(path.join(DATA, f), path.join(dir, f));
+  const days = fs.readdirSync(path.join(DATA, 'backup')).sort();
+  for (const d of days.slice(0, -14)) fs.rmSync(path.join(DATA, 'backup', d), { recursive: true, force: true });
+}
+try { backup(); } catch (e) { console.error('backup', e.message); }
+setInterval(() => { try { backup(); } catch (e) { console.error('backup', e.message); } }, 3600e3);
 
 const state = load('state.json', { owner: null, allowed: [], offsets: {} });
 const tasks = load('tasks.json', []);
@@ -50,15 +62,126 @@ function audit(actor, action, target, result) {
   while (control.audit.length > 1000) control.audit.shift();
   save('control.json', control);
 }
-// People's accounts: login + password (scrypt). A new account gets a one-time password that the owner
-// reads with /accounts in the office bot; the first login must replace it with the person's own password.
+// People's accounts: login + password (scrypt). Nobody ever sees a password in Telegram: a person sets or
+// resets their own password through a one-time link (30 minutes, single use) that the office bot sends only
+// to that person's own linked private chat (/password, or the owner's /resetpass login).
 const PEOPLE = [['nikita', 'Никита'], ['vyacheslav', 'Вячеслав'], ['larisa', 'Лариса'], ['emilia', 'Эмилия'], ['slava', 'Слава'], ['vitya', 'Витя']];
 const accounts = load('accounts.json', {});
 const sessions = load('sessions.json', {});
 const tempPass = () => Array.from(crypto.randomBytes(10), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
 const hashPass = (pw, salt) => crypto.scryptSync(String(pw), salt, 32).toString('hex');
-function setPass(login, pw, temp) { const salt = crypto.randomBytes(12).toString('hex'); Object.assign(accounts[login], { salt, hash: hashPass(pw, salt), mustChange: !!temp, temp: temp ? pw : undefined, changedAt: temp ? undefined : new Date().toISOString() }); save('accounts.json', accounts); }
+function setPass(login, pw, temp) { const salt = crypto.randomBytes(12).toString('hex'); Object.assign(accounts[login], { salt, hash: hashPass(pw, salt), mustChange: !!temp, changedAt: temp ? undefined : new Date().toISOString() }); delete accounts[login].temp; save('accounts.json', accounts); }
+// a new account gets a random password nobody knows; the person sets their own through the one-time link
 for (const [login, name] of PEOPLE) if (!accounts[login]) { accounts[login] = { name }; setPass(login, tempPass(), true); }
+for (const a of Object.values(accounts)) delete a.temp; // older versions kept the temporary password in clear text
+save('accounts.json', accounts);
+const resets = load('resets.json', {}); // sha256(token) → { login, exp }
+const sha = (x) => crypto.createHash('sha256').update(String(x)).digest('hex');
+function resetLink(login) {
+  const now = Date.now();
+  for (const [k, v] of Object.entries(resets)) if (v.exp < now || v.login === login) delete resets[k];
+  const token = crypto.randomBytes(24).toString('base64url');
+  resets[sha(token)] = { login, exp: now + 30 * 60e3 };
+  save('resets.json', resets);
+  const site = (process.env.SITE_URL || 'https://nxpayhub.github.io/importex-city-site/').replace(/\/?$/, '/');
+  const api = process.env.PUBLIC_URL ? `?api=${encodeURIComponent(process.env.PUBLIC_URL)}` : '';
+  return `${site}reset.html${api}#${token}`; // the token sits after # and never reaches any server log
+}
+// People in Telegram: each of the six has a personal assistant (own history and context) in the office bot.
+// The owner links a Telegram account to a person with /bind login ID and opens closed spaces with /grant.
+// Closed spaces are separate Telegram groups (accounting and the like): their tasks never reach the shared
+// office group, the shared log or the city for people without that space.
+// prices = internal prices and КП of the history book (GET /api/book and the agents' book context)
+const SPACES = { accounting: 'Бухгалтерия', management: 'Руководство', hr: 'Кадры', prices: 'Цены и КП' };
+const people = load('people.json', {});
+for (const [login, name] of PEOPLE) people[login] ||= { name, tg: null, spaces: login === 'nikita' ? Object.keys(SPACES) : [] };
+if (state.owner && !Object.values(people).some((p) => p.tg === state.owner)) people.nikita.tg = state.owner;
+save('people.json', people);
+const personByTg = (uid) => Object.entries(people).find(([, p]) => p.tg === uid)?.[0] || null;
+
+// ---------- org structure (data/org.json + people.json + agents.json), all of it configurable ----------
+// person → personal assistant (one per person) → directions the person runs → AI roles of the direction.
+// people[login].manager makes the human hierarchy (null = not set yet, the owner sees it). A direction's
+// manager receives its reports and digests (null = the owner). Only facts from the brief are filled in;
+// everything else stays null until the owner sets it with /setmanager and /setdir.
+const ROOT = 'nikita'; // the owner (/start in the office bot), sees every branch
+// facts confirmed by Nikita (11.12.2026): Vyacheslav runs supply on the Russian side (intake of requests, coordination);
+// Emilia works under him in China (supplier search, purchasing of spare parts and details, requests)
+const PEOPLE_FACTS = { nikita: 'владелец, Китай и управление', vyacheslav: 'главный по снабжению со стороны России («Альянс»): приём заявок и координация', larisa: 'главный бухгалтер', emilia: 'снабжение в Китае: поиск поставщиков, закупка запчастей и деталей, заявки', slava: 'сотрудник в Китае', vitya: 'сотрудник в Китае' };
+const OLD_FACTS = { vyacheslav: 'Россия, «Альянс»', emilia: 'поиск поставщиков' };
+const PEOPLE_MANAGERS = { emilia: 'vyacheslav' };
+for (const [l, p] of Object.entries(people)) {
+  if (!('manager' in p)) p.manager = PEOPLE_MANAGERS[l] || null;
+  if (!p.note || p.note === OLD_FACTS[l]) p.note = PEOPLE_FACTS[l] || '';
+}
+save('people.json', people);
+const DEFAULT_DIRECTIONS = {
+  office: { name: 'Офис и диспетчерская', manager: ROOT, bot: 'office' },
+  ships: { name: 'Суда, верфи, буксировка, двигатели', manager: null, bot: 'ships' },
+  // staff: people who work in the direction (see its tasks, get its summaries) without running it
+  equit: { name: 'Снабжение ЭКВИТ (запчасти, закупки)', manager: 'vyacheslav', staff: ['emilia'], bot: 'equit' },
+  pr: { name: 'PR и коммуникации', manager: null, bot: 'office' },
+  crm: { name: 'CRM и продажи', manager: null, bot: 'office' },
+  accounting: { name: 'Бухгалтерия', manager: 'larisa', bot: 'office', space: 'accounting' },
+  it: { name: 'IT и AI-город', manager: null, bot: 'office' }
+};
+const org = load('org.json', { directions: {} });
+for (const [k, d] of Object.entries(DEFAULT_DIRECTIONS)) org.directions[k] ||= d;
+// once: prices go to the four people Nikita named on 10.12.2026 («видят всю историю с ценами»); the rest only by /grant
+org.migrations ||= {};
+// once: supply structure confirmed by Nikita on 11.12.2026; only fills places that are still empty
+if (!org.migrations.supply) {
+  const eq = org.directions.equit;
+  if (eq && !eq.manager) eq.manager = 'vyacheslav';
+  if (eq && !eq.staff) eq.staff = ['emilia'];
+  if (people.emilia && !people.emilia.manager) people.emilia.manager = 'vyacheslav';
+  org.migrations.supply = new Date().toISOString(); save('people.json', people);
+}
+if (!org.migrations.prices) {
+  for (const l of ['nikita', 'vyacheslav', 'emilia', 'larisa']) if (people[l] && !people[l].spaces.includes('prices')) people[l].spaces.push('prices');
+  org.migrations.prices = new Date().toISOString(); save('people.json', people);
+}
+save('org.json', org);
+// unnamed lead roles for the new directions: AI roles, not people; the owner names them with /hire if wanted
+const DEFAULT_ROLES = [
+  { id: 'pr', name: null, role: 'руководитель PR', dept: 'office', direction: 'pr', lead: true, city: 'moscow', hq: 'importex', floor: 'Маркетинг и аналитика' },
+  { id: 'crm', name: null, role: 'руководитель CRM и продаж', dept: 'office', direction: 'crm', lead: true, city: 'moscow', hq: 'importex', floor: 'Маркетинг и аналитика' },
+  { id: 'accounting', name: null, role: 'бухгалтер-аналитик', dept: 'office', direction: 'accounting', lead: true, city: 'moscow', hq: 'importex', floor: 'Руководство' },
+  { id: 'it', name: null, role: 'инженер AI-города', dept: 'office', direction: 'it', lead: true, city: 'moscow', hq: 'importex', floor: 'Руководство' }
+];
+for (const r of DEFAULT_ROLES) if (!roster.some((a) => a.id === r.id)) roster.push(r);
+for (const a of roster) a.direction ||= a.dept;
+save('agents.json', roster);
+const DIRS = () => org.directions;
+const dirManager = (dir) => DIRS()[dir]?.manager || ROOT;
+const dirStaff = (dir) => (DIRS()[dir]?.staff || []).filter((l) => people[l]);
+const pname = (l) => people[l]?.name || l;
+// the human managers above a person, nearest first
+function chainUp(login) {
+  const out = [], seen = new Set([login]);
+  for (let l = people[login]?.manager; l && people[l] && !seen.has(l); l = people[l].manager) { out.push(l); seen.add(l); }
+  return out;
+}
+// access to a closed space: granted explicitly (/grant), or held by whoever runs a direction in that space.
+// The second part is derived, not stored: /setdir moves it to the new manager in one step, the old manager keeps
+// access only with an explicit /grant, and a direction without a manager falls back to the owner, so a closed
+// direction is never left without anyone who can see it and nobody gets it by accident.
+const managesSpace = (login, sp) => Object.keys(DIRS()).some((k) => DIRS()[k].space === sp && dirManager(k) === login);
+const hasSpace = (login, sp) => login === 'owner' || (people[login]?.spaces || []).includes(sp) || (!!people[login] && managesSpace(login, sp));
+// branch visibility: own tasks, tasks of the people below you, tasks of the directions you run; the owner sees all;
+// a closed space needs that space even for managers (the requester always sees their own task)
+function canView(login, t) {
+  if (!t || !login) return false;
+  if (login === 'owner') return true;
+  if (t.space && !hasSpace(login, t.space) && t.requester !== login) return false;
+  if (t.v !== 2 || login === ROOT) return true; // tasks from before the org structure stay visible as they were
+  if (t.requester === login || t.owner === login) return true;
+  if (t.requester && chainUp(t.requester).includes(login)) return true;
+  const m = dirManager(t.direction);
+  return m === login || chainUp(m).includes(login) || dirStaff(t.direction).includes(login);
+}
+// log lines: a personal-assistant chat is seen only by its person; task lines follow the task
+const canViewLog = (login, e, byId) => (e.private ? e.private === login : e.task && byId.has(e.task) ? canView(login, byId.get(e.task)) : e.where !== 'closed');
 const tries = new Map();
 function session(req) {
   const s = sessions[req.headers['x-token']];
@@ -69,10 +192,10 @@ const today = () => new Date().toDateString();
 const busyToday = (id) => tasks.filter((t) => t.agent === id && new Date(t.created).toDateString() === today()).length;
 const available = (a) => { const c = control.agents[a.id] || {}; return !c.paused && !(c.limit > 0 && busyToday(a.id) >= c.limit); };
 const agentById = (id) => roster.find((a) => a.id === id);
-async function pickAgent(dept, text) {
-  const all = roster.filter((a) => a.dept === dept);
+async function pickAgent(dir, text) {
+  const all = roster.filter((a) => (a.direction || a.dept) === dir);
   const team = all.filter(available);
-  if (!team.length) return all.find((a) => a.lead) || agentById(dept); // everyone paused or at limit: the department lead answers
+  if (!team.length) return all.find((a) => a.lead) || agentById(dir) || agentById('office'); // everyone paused or at limit: the department lead answers
   if (team.length < 2) return team[0];
   try {
     const raw = await claude(`Выбери одного исполнителя для задачи. Ответь только id без пояснений. Варианты:\n${team.map((a) => `${a.id} — ${a.role}`).join('\n')}`, [{ role: 'user', content: text }]);
@@ -80,10 +203,10 @@ async function pickAgent(dept, text) {
     return agentById(id) || team[0];
   } catch { return team[0]; }
 }
-const persona = (a) => `${BOTS[a.dept].system}\nТы — ${a.name}, ${a.role}. Пиши от своего имени.`;
-const sig = (a) => `${a.name} (${a.role})`;
-function addLog(bot, where, who, text, task, agent) {
-  log.push({ t: new Date().toISOString(), bot, where, who, text: String(text).slice(0, 3000), task: task || null, agent: agent || null });
+const persona = (a) => `${BOTS[a.dept]?.system || BOTS.office.system}\nНаправление: ${DIRS()[a.direction]?.name || a.direction}. Ты — ${a.name ? `${a.name}, ` : 'AI-'}${a.role}. Пиши от своего имени.`;
+const sig = (a) => (a.name ? `${a.name} (${a.role})` : `AI · ${a.role}`);
+function addLog(bot, where, who, text, task, agent, priv) {
+  log.push({ t: new Date().toISOString(), bot, where, who, text: String(text).slice(0, 3000), task: task || null, agent: agent || null, ...(priv ? { private: priv } : {}) });
   while (log.length > 600) log.shift();
   save('log.json', log);
 }
@@ -112,19 +235,29 @@ async function tg(bot, method, body) {
   return j.result;
 }
 
-// knowledge base: the owner teaches the bots with /learn, it is added to every prompt
+// Knowledge base (/learn). The general part (data/knowledge.md) is for non-secret material only: every agent and
+// the ChatGPT cross-check may see it, so /learn refuses text that looks like prices or amounts there. Secret
+// material goes to a space (/learn #prices …, /learn #accounting …) = data/knowledge-<space>.md, added only to
+// prompts of people who have that space, and a task that used it is never sent to OpenAI.
 const KFILE = path.join(DATA, 'knowledge.md');
-function knowledge() { try { return fs.readFileSync(KFILE, 'utf8'); } catch { return ''; } }
-function withKnowledge(system) {
-  const k = knowledge();
-  return k ? `${system}\n\nБаза знаний компании (проекты, сделки, договорённости; сверяй с человеком перед внешними действиями):\n${k.slice(-60000)}` : system;
+const kfile = (sp) => (sp ? path.join(DATA, `knowledge-${sp}.md`) : KFILE);
+function knowledge(sp) { try { return fs.readFileSync(kfile(sp), 'utf8'); } catch { return ''; } }
+const MONEY = /(\d[\d\s.,]*\d|\d)\s?(млн|тыс\.?|k)?\s?(cny|rmb|usd|eur|rub|руб|юан|долл|евро|¥|\$|€|₽)|(cny|rmb|usd|eur|rub|¥|\$|€|₽)\s?\d/i;
+// spaces whose private knowledge this person may get in a prompt
+const knowledgeSpaces = (login, space) => Object.keys(SPACES).filter((sp) => knowledge(sp) && ((space && sp === space) || (!space && login && hasSpace(login, sp))));
+function withKnowledge(system, login, space) {
+  const parts = [];
+  const g = space ? '' : knowledge(); // a closed space task gets only its own space knowledge
+  if (g) parts.push(`База знаний компании (общая, несекретная; сверяй с человеком перед внешними действиями):\n${g.slice(-40000)}`);
+  for (const sp of knowledgeSpaces(login, space)) parts.push(`Закрытая база «${SPACES[sp]}» (только для этого сотрудника, наружу не передавать):\n${knowledge(sp).slice(-20000)}`);
+  return parts.length ? `${system}\n\n${parts.join('\n\n')}` : system;
 }
 
-async function claude(system, messages) {
+async function claude(system, messages, { knowledge: useKnowledge = true, max = 900, login = null, space = null } = {}) {
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': apiKey(), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: MODEL, max_tokens: 900, system: withKnowledge(system), messages })
+    body: JSON.stringify({ model: MODEL, max_tokens: max, system: useKnowledge ? withKnowledge(system, login, space) : system, messages })
   });
   const j = await res.json();
   if (j.error) throw new Error(j.error.message);
@@ -159,91 +292,341 @@ async function crossCheck(task, answer) {
   } catch (e) { return `\n\n— Проверка ChatGPT не удалась: ${e.message}`; }
 }
 
-const allowed = (id) => id === state.owner || state.allowed.includes(id);
-const STATUS = { new: 'новая', work: 'в работе', review: 'на проверке', done: 'готово' };
+const allowed = (id) => id === state.owner || state.allowed.includes(id) || !!personByTg(id);
+const STATUS = { new: 'новая', queued: 'в очереди', work: 'в работе', review: 'на проверке', approval: 'ждёт подтверждения', done: 'готово', rejected: 'отклонена' };
+const bkk = (iso) => (iso ? new Date(iso).toLocaleString('ru-RU', { timeZone: 'Asia/Bangkok', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + ' (Бангкок)' : '—');
 
-function newTask(botKey, text, from) {
-  const t = { id: `T-${2000 + tasks.length + 1}`, title: text.slice(0, 120), company: BOTS[botKey].company || 'Импортекс', bot: botKey, from, status: 'work', created: new Date().toISOString() };
+function newTask(botKey, text, from, extra = {}) {
+  const t = { id: `T-${2000 + tasks.length + 1}`, title: text.slice(0, 120), company: BOTS[botKey].company || 'Импортекс', bot: botKey, from, status: 'work', created: new Date().toISOString(), ...extra };
   tasks.push(t); save('tasks.json', tasks);
   return t;
 }
+// status history on the task: who moved it and when
+function setStatus(t, status, by) {
+  t.status = status;
+  (t.history ||= []).push({ t: new Date().toISOString(), status, by });
+  save('tasks.json', tasks);
+}
 
-// ---------- group «Офис Импортекс»: bots discuss a task in front of the team ----------
-const DEPT_TOPIC = { ships: 'Суда · Импортекс', equit: 'Снабжение · ЭКВИТ', office: 'Общее' };
-function say(botKey, text, threadId, agent) {
+// ---------- forum topics of the shared group «Офис Импортекс» (configuration, created only by the owner's /setgroup) ----------
+const TOPICS = { dispatch: 'Диспетчерская', procurement: 'Закупки', ships: 'Суда и буксировка', engines: 'Двигатели и запчасти', kamchatka: 'Камчатка', crm: 'CRM и маркетинг', it: 'IT и AI-город' };
+// which department's agents work a topic; engines and parts are split between ships (engines) and ЭКВИТ (parts) by the router
+const TOPIC_OF_DEPT = { office: 'dispatch', equit: 'procurement', ships: 'ships' };
+// topics made by the older version keep working: «Снабжение» becomes Закупки, «Общее» becomes Диспетчерская
+if (state.topics) {
+  if (state.topics.equit && !state.topics.procurement) state.topics.procurement = state.topics.equit;
+  if (state.topics.office && !state.topics.dispatch) state.topics.dispatch = state.topics.office;
+  delete state.topics.equit; delete state.topics.office;
+}
+state.closed ||= {}; // chat id → closed space (accounting, management, hr)
+const topicOfThread = (threadId) => Object.entries(state.topics || {}).find(([, id]) => id === threadId)?.[0] || null;
+
+function say(botKey, text, threadId, agent, chatId) {
   addLog(botKey, 'group', agent ? sig(agent) : BOTS[botKey].name, text, (text.match(/^T-\d+/) || [])[0], agent?.id);
   if (agent && !agent.lead) text = `${sig(agent)}:\n${text}`;
-  const body = { chat_id: state.group, text: text.slice(0, 4000) };
-  const tid = threadId ?? state.topics?.[botKey];
+  const body = { chat_id: chatId || state.group, text: text.slice(0, 4000) };
+  const tid = threadId ?? state.topics?.[TOPIC_OF_DEPT[botKey]];
   if (tid) body.message_thread_id = tid;
   return tg(BOTS[botKey], 'sendMessage', body);
 }
 async function setupGroup(chat) {
-  state.group = chat.id; state.topics = {};
+  if (state.group !== chat.id) state.topics = {};
+  state.group = chat.id; state.topics ||= {};
+  delete state.closed[chat.id];
+  const made = [];
   if (chat.is_forum) {
-    for (const [k, name] of Object.entries(DEPT_TOPIC)) {
-      try { const t = await tg(BOTS.office, 'createForumTopic', { chat_id: chat.id, name }); state.topics[k] = t.message_thread_id; } catch (e) { console.error('topic', e.message); }
+    for (const [k, name] of Object.entries(TOPICS)) {
+      try {
+        if (state.topics[k]) await tg(BOTS.office, 'editForumTopic', { chat_id: chat.id, message_thread_id: state.topics[k], name }).catch(() => {});
+        else { const t = await tg(BOTS.office, 'createForumTopic', { chat_id: chat.id, name }); state.topics[k] = t.message_thread_id; made.push(name); }
+      } catch (e) { console.error('topic', e.message); }
     }
   }
   save('state.json', state);
+  return made;
 }
-async function groupFlow(msg, text) {
-  const who = msg.from.first_name || 'Сотрудник';
-  // 1. the office decides who does it
-  let route = { dept: 'office', brief: text };
+
+// ---------- coordinator: request → personal assistant / coordinator → queue → specialist → report ----------
+const RESULT_RULES = `Формат ответа, заголовки строго такие:
+Итог: 1–3 предложения.
+Данные: каждая цифра и факт с источником и датой (книга истории, база знаний, сообщение сотрудника). Если источника нет, пиши «источник: нет, нужно подтвердить». Цены только в валюте источника, без пересчёта и без сложения разных валют, с Incoterms (EXW, FOB, CFR, CIF, DAP…) или «Incoterms не указан».
+Неопределённость: что не подтверждено и почему.
+Следующий шаг: кто (человек или агент) и что делает, срок, если известен.
+Внешнее действие: «нет» или «да — …» (письмо, сообщение клиенту или поставщику, КП, договор, закупка, оплата). Такие действия ты только готовишь как черновик: отправляет, подписывает и платит человек.`;
+
+// the parts of the history book that match the task, with their sources and dates, so the agent can cite them
+// prices are added only for a requester with the «prices» space; the result says whether private prices went in
+function bookContext(text, space, login) {
+  if (space) return ''; // closed spaces do not mix in the shared book
+  const withPrices = !!login && hasSpace(login, 'prices');
+  const b = load('projects-book.json', null);
+  if (!b?.tables) return '';
+  const words = (String(text).toLowerCase().match(/[\p{L}\d-]{4,}/gu) || []).filter((w) => !/^(нужно|надо|можно|пожалуйста|сделай|подготовь|какой|какая|какие|сколько|когда|который)$/.test(w));
+  const hit = (s) => { s = String(s || '').toLowerCase(); return words.filter((w) => s.includes(w)).length; };
+  const found = (b.tables.projects || []).map((p) => [hit(`${p.id} ${p.title} ${p.summary} ${p.participants} ${p.direction} ${p.region}`), p]).filter(([n]) => n > 0).sort((a, z) => z[0] - a[0]).slice(0, 5).map(([, p]) => p);
+  if (!found.length) return '';
+  const ids = new Set(found.map((p) => p.id));
+  const quotes = withPrices ? (b.tables.quotes || []).filter((q) => ids.has(q.project_id)).slice(0, 25) : [];
+  const cut = (s, n = 160) => String(s ?? '').slice(0, n);
+  return `\n\nКнига истории (сервер, срез ${b.snapshot_date || '?'}), найдено по задаче:\n`
+    + found.map((p) => `• ${cut(p.title, 80)} [${p.id}]: ${cut(p.status)}; дальше: ${cut(p.next_action)} (источник: ${cut(p.source, 80) || '?'}, ${p.source_date || p.imported_at || 'дата ?'})`).join('\n')
+    + (withPrices ? '' : '\nЦены и КП скрыты: у сотрудника нет доступа к ценам. Цен не называй, предложи запросить их у руководителя.')
+    + (quotes.length ? '\nЦены и КП:\n' + quotes.map((q) => `• ${q.project_id}: ${cut(q.position || q.kind, 100)}: ${q.amount ?? '?'} ${q.currency || ''}${q.unit ? '/' + q.unit : ''}; ${cut(q.supplier, 60)}; ${cut(q.status, 60)} (источник: ${cut(q.source, 80) || '?'}, дата ${q.date || q.imported_at || '?'})`).join('\n') : '');
+}
+
+const assistantPrompt = (login) => `${COMMON}\nТы — личный AI-ассистент сотрудника ${people[login]?.name || login} в офисе Импортекс. Помнишь его разговор, отвечаешь коротко. Работу отделов (подбор, расчёт, КП, поиск, документ) берёт координатор: в этом случае скажи, что задача поставлена в очередь.`;
+
+const DIR_OF_TOPIC = { dispatch: 'office', procurement: 'equit', ships: 'ships', engines: 'ships', kamchatka: 'ships', crm: 'crm', it: 'it' };
+const TOPIC_OF_DIR = { office: 'dispatch', equit: 'procurement', ships: 'ships', crm: 'crm', pr: 'crm', it: 'it', accounting: null };
+async function route(text, hintTopic) {
+  let r = { kind: 'task', topic: hintTopic || 'dispatch', brief: text.slice(0, 300) };
   try {
-    const raw = await claude(`${COMMON}\nТы распределяешь задачи. Ответь только JSON без пояснений: {"dept":"ships"|"equit"|"office","brief":"задача для отдела в 1-2 предложениях"}. ships — суда, верфи, двигатели, продажа судов. equit — запчасти, снабжение, КП по запчастям, логистика запчастей. office — всё остальное.`, [{ role: 'user', content: text }]);
-    route = { ...route, ...JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)) };
+    const raw = await claude(`${COMMON}\nТы координатор офиса. Ответь только JSON без пояснений: {"kind":"task"|"chat","direction":"${Object.keys(DIRS()).join('"|"')}","topic":"${Object.keys(TOPICS).join('"|"')}","brief":"задача для исполнителя в 1–2 предложениях"}.
+kind: task — нужна работа отдела (подбор, расчёт, КП, поиск, проверка, документ, письмо); chat — приветствие, короткий вопрос или уточнение, на которое можно ответить сразу.
+Направления: ${Object.entries(DIRS()).map(([k, d]) => `${k} — ${d.name}`).join('; ')}.
+Темы общей группы: ${Object.entries(TOPICS).map(([k, v]) => `${k} — ${v}`).join('; ')}.${hintTopic ? `\nСообщение пришло в тему «${TOPICS[hintTopic]}».` : ''}`, [{ role: 'user', content: text }], { knowledge: false, max: 300 });
+    r = { ...r, ...JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)) };
   } catch (e) { console.error('route', e.message); }
-  const dept = BOTS[route.dept] ? route.dept : 'office';
-  const agent = await pickAgent(dept, text);
-  const task = newTask(dept, text, who);
-  task.agent = agent.id; save('tasks.json', tasks);
-  const tid = state.topics?.[dept];
-  await say('office', `${task.id} · принято от ${who}.\nИсполнитель: ${sig(agent)} (${BOTS[dept].name}). ${route.brief}`, tid, agentById('office'));
-  // 2. the specialist works
-  const work = await claude(persona(agent), [{ role: 'user', content: `Задача ${task.id} от ${who}: ${text}\nКратко от руководителя офиса: ${route.brief}` }]).catch((e) => `Ошибка: ${e.message}`);
-  await say(dept, `${task.id} · ${work}`, tid, agent);
-  task.status = 'review'; save('tasks.json', tasks);
-  if (dept === 'office' && agent.id === 'office') return;
-  // 3. the office checks and coaches, the department answers once
-  const review = await claude(`${COMMON}\nТы руководитель AI-офиса и проверяешь работу отдела. Коротко (до 5 пунктов): что хорошо, чего не хватает, какой следующий шаг. Если всё готово, начни со слова «Принято».`, [{ role: 'user', content: `Задача: ${text}\n\nОтвет отдела ${BOTS[dept].name}:\n${work}` }]).catch((e) => `Ошибка проверки: ${e.message}`);
-  await say('office', `${task.id} · проверка:\n${review}`, tid, agentById('office'));
-  const second = await crossCheck(text, work);
-  if (second) await say('office', `${task.id}${second.replace(/^\n\n— /, ' · ')}`, tid, agentById('office'));
-  if (!/^принято/i.test(review.trim())) {
-    const fix = await claude(persona(agent), [{ role: 'user', content: `Задача: ${text}\n\nТвой ответ:\n${work}\n\nЗамечания руководителя:\n${review}\n\nДополни ответ по замечаниям, кратко.` }]).catch((e) => `Ошибка: ${e.message}`);
-    await say(dept, `${task.id} · доработал:\n${fix}`, tid, agent);
-  }
-  if (state.owner) tg(BOTS.office, 'sendMessage', { chat_id: state.owner, text: `${task.id} обсуждена в группе (${BOTS[dept].name}). Нужна ваша проверка: /done ${task.id}, когда всё ок.` }).catch(() => {});
+  if (!TOPICS[r.topic]) r.topic = hintTopic || 'dispatch';
+  if (!DIRS()[r.direction]) r.direction = DIR_OF_TOPIC[r.topic] || 'office';
+  return r;
 }
+
+async function send(botKey, chatId, text, threadId) {
+  const s = String(text);
+  for (let i = 0; i < s.length; i += 4000) {
+    const body = { chat_id: chatId, text: s.slice(i, i + 4000) };
+    if (threadId) body.message_thread_id = threadId;
+    await tg(BOTS[botKey], 'sendMessage', body);
+  }
+}
+
+// Every incoming request from a person: DM to any bot, the shared office group or a closed group.
+// where = { bot, chat, thread }: the report goes back to the same place.
+async function intake({ text, login, who, uid, where, hintTopic, space }) {
+  const r = await route(text, hintTopic);
+  const hkey = login ? `person:${login}` : `${where.bot}:${where.chat}`;
+  // in groups people also talk to each other: only work requests become tasks, small talk gets no answer
+  if (r.kind === 'chat' && (where.chat === state.group || space)) return;
+  if (r.kind === 'chat') {
+    const h = (history[hkey] ||= []);
+    h.push({ role: 'user', content: text });
+    while (h.length > 20) h.shift();
+    let answer;
+    try { answer = await claude(login ? assistantPrompt(login) : persona(agentById(where.bot)), h, { login }); } catch (e) { answer = `Не получилось ответить: ${e.message}`; }
+    h.push({ role: 'assistant', content: answer }); save('history.json', history);
+    addLog(where.bot, 'dm', who, text, null, null, login || `chat:${where.chat}`); // personal: only this person sees it
+    return send(where.bot, where.chat, answer, where.thread);
+  }
+  const dir = DIRS()[r.direction];
+  // closed direction (accounting) asked in a shared place: the work and the report move to the person's private chat
+  if (dir.space && !space && where.chat === state.group) {
+    await send(where.bot, where.chat, `Это закрытое направление «${dir.name}». Задачу принял, отчёт придёт ${who} в личку.`, where.thread).catch(() => {});
+    where = { bot: 'office', chat: uid };
+  }
+  space ||= dir.space || null; // e.g. accounting work is closed even when asked in a DM
+  const bot = BOTS[dir.bot] ? dir.bot : 'office';
+  const t = newTask(bot, text, who, { v: 2, text: text.slice(0, 4000), brief: r.brief, topic: space ? null : r.topic, direction: r.direction, requester: login, owner: login, requesterTg: uid, space, reply: where, company: BOTS[bot].company || 'Импортекс' });
+  if (login) { const h = (history[hkey] ||= []); h.push({ role: 'user', content: text }, { role: 'assistant', content: `Поставил задачу ${t.id} в очередь: ${r.brief}` }); while (h.length > 20) h.shift(); save('history.json', history); }
+  addLog(bot, space ? 'closed' : where.chat === state.group ? 'group' : 'dm', who, text, t.id);
+  setStatus(t, 'queued', login ? `ассистент ${pname(login)}` : 'координатор');
+  await send(where.bot, where.chat, `${t.id} принята. Направление: ${dir.name}${space ? ` (закрыто: ${SPACES[space]})` : ''}. Руководитель направления: ${pname(dirManager(r.direction))}. В очереди: ${tasks.filter((x) => x.status === 'queued').length}. Отчёт придёт сюда.`, where.thread).catch(() => {});
+  pump();
+}
+
+// queue: at most two tasks are worked at once; queued and unfinished tasks resume after a restart
+const running = new Set();
+function pump() {
+  for (const t of tasks) {
+    if (running.size >= 2) return;
+    if (t.v !== 2 || t.status !== 'queued' || running.has(t.id)) continue;
+    running.add(t.id);
+    work(t).catch((e) => {
+      console.error('work', t.id, e.message); t.error = e.message; setStatus(t, 'review', 'ошибка');
+      if (t.reply) send(t.reply.bot, t.reply.chat, `${t.id}: не получилось выполнить (${e.message}). Задача осталась в списке, повторить: /retry ${t.id}`, t.reply.thread).catch(() => {});
+    }).finally(() => { running.delete(t.id); pump(); });
+  }
+}
+
+async function work(t) {
+  const dirKey = DIRS()[t.direction] ? t.direction : DIR_OF_TOPIC[t.topic] || t.bot || 'office';
+  const dir = DIRS()[dirKey];
+  // delegation down the branch: requester's assistant → direction lead → specialist; the lead checks and reports up
+  const lead = roster.find((a) => a.direction === dirKey && a.lead) || agentById('office');
+  const agent = await pickAgent(dirKey, t.text);
+  t.agent = agent.id; t.lead = lead.id; t.direction = dirKey;
+  t.chain = [t.requester ? `ассистент ${pname(t.requester)}` : t.from, `${dir.name}: ${sig(lead)}`, ...(agent.id !== lead.id ? [sig(agent)] : [])];
+  setStatus(t, 'work', sig(agent));
+  const book = bookContext(t.text, t.space, t.requester);
+  const system = `${persona(agent)}\n\n${RESULT_RULES}${book}`;
+  // private material in the prompt (closed space, internal prices, private knowledge) keeps the task away from OpenAI
+  t.private = !!(t.space || /\nЦены и КП:\n/.test(book) || knowledgeSpaces(t.requester, t.space).length);
+  const kopt = { knowledge: true, login: t.requester, space: t.space };
+  const ask = `Задача ${t.id} от ${t.from}: ${t.text}\nОт руководителя направления: ${t.brief || ''}`;
+  let res = await claude(system, [{ role: 'user', content: ask }], { ...kopt, max: 1500 });
+  // the direction lead checks the format and the sources before anything reaches a person
+  const review = await claude(`${COMMON}\nТы ${sig(lead)}, руководитель направления «${dir.name}», и проверяешь ответ исполнителя. Если нет разделов (Итог, Данные с источниками и датами, Неопределённость, Следующий шаг, Внешнее действие), цены без валюты или Incoterms, данные без источника выданы как факт или ответ не по задаче, перечисли замечания (до 5 пунктов). Если всё в порядке, ответь одним словом «Принято».`,
+    [{ role: 'user', content: `Задача: ${t.text}\n\nОтвет:\n${res}` }], { knowledge: false, max: 400 }).catch(() => 'Принято');
+  if (!/^принято/i.test(review.trim())) {
+    setStatus(t, 'work', `${sig(lead)}: вернул на доработку`);
+    res = await claude(system, [{ role: 'user', content: `${ask}\n\nТвой ответ:\n${res}\n\nЗамечания руководителя направления:\n${review}\n\nПерепиши ответ целиком по формату.` }], { ...kopt, max: 1500 }).catch(() => res);
+  }
+  const second = t.private ? (gptKey() && state.crosscheck !== false ? '\n\n— Проверка ChatGPT не делалась: в задаче закрытые данные (цены, бухгалтерия или закрытая база знаний).' : '') : await crossCheck(t.text, res);
+  t.external = /Внешнее действие:\s*\**\s*да/i.test(res);
+  const summary = (res.match(/Итог:\s*([^\n]+)/i)?.[1] || res.split('\n')[0]).slice(0, 300);
+  t.result = { text: res.slice(0, 8000), summary, at: new Date().toISOString(), agent: agent.id, lead: lead.id, check: second.replace(/^\n\n— /, '') || null, reviewed: /^принято/i.test(review.trim()) ? 'с первого раза' : 'после замечаний' };
+  setStatus(t, t.external ? 'approval' : 'review', sig(lead));
+  addLog(t.bot, t.space ? 'closed' : 'dm', sig(agent), res, t.id, agent.id);
+  const tail = t.external
+    ? `\n\nВ задаче есть внешнее действие. Ничего не отправлено: проверьте черновик и отправьте сами. Закрыть: /done ${t.id}`
+    : `\n\nЗакрыть: /done ${t.id}`;
+  const report = `${t.id} · ${t.chain.join(' → ')}\n${res}${second}${tail}`;
+  if (t.reply) await send(t.reply.bot, t.reply.chat, report, t.reply.thread).catch((e) => console.error('report', e.message));
+  // reports go up: the responsible person (if reassigned) gets the full report; the direction manager and the
+  // requester's own manager get a one-line summary; the full text stays in /branch and the cabinet
+  const delivered = new Set([t.reply?.chat]);
+  const notify = async (login, text) => {
+    const id = people[login]?.tg;
+    if (!id || delivered.has(id) || !canView(login, t)) return;
+    delivered.add(id);
+    await send('office', id, text).catch(() => {});
+  };
+  if (t.owner && t.owner !== t.requester) await notify(t.owner, report);
+  const line = `${t.id} · ${dir.name} · ${STATUS[t.status]}\nОт: ${t.from}. Исполнитель: ${sig(agent)}.\nИтог: ${summary}\nПодробно: /branch ${t.id}`;
+  await notify(dirManager(dirKey), line);
+  for (const l of dirStaff(dirKey)) await notify(l, line);
+  if (t.requester && people[t.requester]?.manager) await notify(people[t.requester].manager, line);
+  if (t.external) await notify(ROOT, `${t.id} ждёт подтверждения (внешнее действие): ${t.title}\nПодробно: /branch ${t.id}`);
+}
+
+// ---------- views of the org tree, branches and reports (Telegram /org /branch /summary and GET /api/org) ----------
+const isOpen = (t) => !['done', 'rejected'].includes(t.status);
+const taskLine = (t) => `${t.id} · ${STATUS[t.status] || t.status} · ${DIRS()[t.direction]?.name || (t.topic ? TOPICS[t.topic] : t.company)}${t.space ? ' (закрыто)' : ''}: ${t.title}${t.result?.summary ? `\n   Итог: ${t.result.summary.slice(0, 160)}` : ''}`;
+function taskCard(t) {
+  const a = agentById(t.agent);
+  return [`${t.id} · ${STATUS[t.status] || t.status}`, `Задача: ${t.text || t.title}`, `От: ${t.from}${t.owner && t.owner !== t.requester ? `; ответственный: ${pname(t.owner)}` : ''}`,
+    t.direction ? `Направление: ${DIRS()[t.direction]?.name}; руководитель: ${pname(dirManager(t.direction))}` : '', t.chain ? `Цепочка: ${t.chain.join(' → ')}` : a ? `Исполнитель: ${sig(a)}` : '',
+    (t.history || []).slice(-6).map((h) => `  ${bkk(h.t)} · ${STATUS[h.status] || h.status} · ${h.by}`).join('\n'),
+    t.result ? `\nОтчёт (${bkk(t.result.at)}, проверка: ${t.result.reviewed}):\n${t.result.text}${t.result.check ? `\n\nПроверка ChatGPT: ${t.result.check}` : ''}` : ''].filter(Boolean).join('\n');
+}
+// everyone below a person in the human hierarchy
+const subordinates = (l) => Object.keys(people).filter((x) => chainUp(x).includes(l));
+function branchTasks(key) {
+  if (DIRS()[key]) return tasks.filter((t) => t.direction === key);
+  if (agentById(key) && !people[key]) return tasks.filter((t) => t.agent === key || t.lead === key);
+  if (!people[key]) return [];
+  const team = new Set([key, ...subordinates(key)]);
+  const dirs = new Set(Object.keys(DIRS()).filter((d) => team.has(dirManager(d))));
+  return tasks.filter((t) => t.v === 2 && (team.has(t.requester) || team.has(t.owner) || dirs.has(t.direction)));
+}
+// the part of the org a viewer may see: the owner sees everything; anyone else sees themselves, the managers above
+// them, the people below them, the directions run by them or their people, and directions of tasks they can see.
+// Closed directions need the space.
+function scope(viewer) {
+  if (viewer === 'owner' || viewer === ROOT) return { full: true, team: new Set(Object.keys(people)), people: new Set(Object.keys(people)), dirs: new Set(Object.keys(DIRS())) };
+  if (!people[viewer]) return { full: false, team: new Set(), people: new Set(), dirs: new Set() };
+  const team = new Set([viewer, ...subordinates(viewer)]);
+  const dirs = new Set(Object.keys(DIRS()).filter((d) => team.has(dirManager(d)) || dirStaff(d).includes(viewer)));
+  for (const t of tasks) if (t.v === 2 && DIRS()[t.direction] && canView(viewer, t)) dirs.add(t.direction);
+  for (const d of [...dirs]) if (DIRS()[d].space && !hasSpace(viewer, DIRS()[d].space)) dirs.delete(d);
+  return { full: false, team, people: new Set([...team, ...chainUp(viewer)]), dirs };
+}
+function orgTree(viewer) {
+  const sc = scope(viewer);
+  if (!sc.full && !sc.team.size) return 'Оргструктура видна после привязки Telegram к человеку (владелец: /bind логин ID).';
+  const open = (f) => tasks.filter((t) => t.v === 2 && isOpen(t) && canView(viewer, t) && f(t)).length;
+  const out = [], shown = new Set();
+  const direction = (k, ind) => {
+    const d = DIRS()[k]; shown.add(k);
+    out.push(`${ind}▸ ${d.name} [${k}]${d.space ? ' (закрытое)' : ''}${d.manager ? '' : ' · руководитель не задан, пока владелец'} · открыто ${open((t) => t.direction === k)}`);
+    if (dirStaff(k).length) out.push(`${ind}   сотрудники: ${dirStaff(k).map(pname).join(', ')}`);
+    if (roster.some((x) => x.direction === k)) out.push(`${ind}   внутренние исполнители (AI-роли, не люди):`);
+    for (const a of roster.filter((x) => x.direction === k)) out.push(`${ind}   ${a.lead ? '★' : '·'} ${sig(a)} [${a.id}] · ${open((t) => t.agent === a.id)}`);
+  };
+  const person = (l, ind, seen) => {
+    if (seen.has(l) || !sc.team.has(l)) return; seen.add(l);
+    const p = people[l];
+    out.push(`${ind}● ${p.name} [${l}]${p.note ? ` — ${p.note}` : ''}${p.tg ? '' : ' · Telegram не привязан'}${p.manager ? '' : ' · руководитель не задан'}`);
+    out.push(`${ind}   ассистент ${p.name}: открыто ${open((t) => t.requester === l)}`);
+    for (const k of Object.keys(DIRS())) if (dirManager(k) === l && sc.dirs.has(k)) direction(k, `${ind}   `);
+    for (const sub of Object.keys(people).filter((x) => people[x].manager === l)) person(sub, `${ind}   `, seen);
+  };
+  const seen = new Set();
+  if (sc.full) {
+    person(ROOT, '', seen);
+    const loose = Object.keys(people).filter((l) => !seen.has(l) && !people[l].manager);
+    if (loose.length) { out.push('\nРуководитель не задан (/setmanager логин руководитель):'); for (const l of loose) person(l, '', seen); }
+  } else {
+    const up = chainUp(viewer);
+    out.push(up.length ? `Ваши руководители: ${up.map(pname).join(' → ')}` : 'Руководитель не задан (назначает владелец).', '');
+    person(viewer, '', seen);
+    const other = [...sc.dirs].filter((k) => !shown.has(k));
+    if (other.length) { out.push('\nНаправления, где вы работаете или есть ваши задачи:'); for (const k of other) { out.push(`   руководитель: ${pname(dirManager(k))}`); direction(k, '   '); } }
+  }
+  return `Оргструктура${sc.full ? '' : ' (ваша ветка)'}: человек → личный ассистент → направления → AI-роли (★ ведущая роль). Цифры: открытые задачи, которые вам видны.\n\n${out.join('\n')}\n\nВетка и отчёты: /branch логин | направление | id | T-…\nСводка по вашей ветке: /summary`;
+}
+// a manager's digest: open tasks of their people and directions, grouped by status
+function digest(viewer, me) {
+  const list = (viewer === 'owner' || me === ROOT ? tasks.filter((t) => t.v === 2) : branchTasks(me)).filter((t) => isOpen(t) && canView(viewer, t));
+  if (!list.length) return '';
+  const by = {};
+  for (const t of list) (by[t.status] ||= []).push(t);
+  return `Сводка по ветке${me ? ` (${pname(me)})` : ''}: открытых ${list.length}\n` + ['approval', 'review', 'work', 'queued'].filter((k) => by[k]).map((k) => `\n${STATUS[k]} (${by[k].length}):\n` + by[k].slice(-8).map(taskLine).join('\n')).join('\n');
+}
+const isManager = (l) => l === ROOT || Object.values(people).some((p) => p.manager === l) || Object.keys(DIRS()).some((d) => DIRS()[d].manager === l);
 
 async function handle(botKey, bot, msg) {
   const chatId = msg.chat.id, uid = msg.from.id, text = (msg.text || msg.caption || '').trim();
   if (!text) return;
   if (msg.chat.type === 'group' || msg.chat.type === 'supergroup') {
     if (botKey !== 'office' || msg.from.is_bot) return;
+    const thread = msg.is_topic_message ? msg.message_thread_id : undefined;
     if (text.startsWith('/setgroup')) {
-      if (uid !== state.owner) return tg(bot, 'sendMessage', { chat_id: chatId, text: 'Подключить группу может только владелец.' });
-      await setupGroup(msg.chat);
-      return tg(bot, 'sendMessage', { chat_id: chatId, text: `Группа подключена как «Офис Импортекс».${msg.chat.is_forum ? ' Созданы темы: Суда, Снабжение, Общее.' : ''} Пишите сюда задачи, отделы обсудят их здесь.` });
+      if (uid !== state.owner) return send('office', chatId, 'Подключить группу может только владелец.', thread);
+      const made = await setupGroup(msg.chat);
+      return send('office', chatId, `Группа подключена как «Офис Импортекс».${msg.chat.is_forum ? ` Темы: ${Object.values(TOPICS).join(', ')}.${made.length ? ` Созданы сейчас: ${made.join(', ')}.` : ''}` : ' Включите в группе «Темы», чтобы задачи шли по темам, и снова отправьте /setgroup.'} Пишите сюда задачи.`);
     }
-    if (chatId !== state.group || !allowed(uid) || text.startsWith('/')) return;
-    return groupFlow(msg, text);
+    // a closed group for one space (accounting and the like): only people with that space are served there
+    if (text.startsWith('/setprivate')) {
+      if (uid !== state.owner) return send('office', chatId, 'Подключить закрытую группу может только владелец.', thread);
+      const sp = (text.split(/\s+/)[1] || '').toLowerCase();
+      if (!SPACES[sp]) return send('office', chatId, `Формат: /setprivate ${Object.keys(SPACES).join(' | ')}`, thread);
+      if (chatId === state.group) return send('office', chatId, 'Это общая группа офиса. Для закрытого пространства нужна отдельная группа.', thread);
+      state.closed[chatId] = sp; save('state.json', state);
+      const who = Object.keys(people).filter((l) => hasSpace(l, sp)).map(pname);
+      return send('office', chatId, `Группа подключена как закрытое пространство «${SPACES[sp]}». Задачи отсюда не попадают в общую группу, ленту города и ChatGPT. Доступ: ${who.join(', ') || 'пока никого'} (выдаёт владелец: /grant логин ${sp}). Участников группы в Telegram добавляет и убирает владелец сам.`, thread);
+    }
+    if (text.startsWith('/')) return;
+    const login = personByTg(uid) || (uid === state.owner ? 'nikita' : null);
+    const who = login ? people[login].name : msg.from.first_name || 'Сотрудник';
+    const where = { bot: 'office', chat: chatId, thread };
+    const space = state.closed[chatId];
+    if (space) {
+      if (!login || !hasSpace(login, space)) return; // not this person's space: stay silent
+      return intake({ text, login, who, uid, where, space });
+    }
+    if (chatId !== state.group || !allowed(uid)) return;
+    return intake({ text, login, who, uid, where, hintTopic: topicOfThread(thread) });
   }
   if (text === '/start' && botKey === 'office' && !state.owner) {
     state.owner = uid; save('state.json', state);
-    return tg(bot, 'sendMessage', { chat_id: chatId, text: 'Вы назначены владельцем AI-офиса Импортекс. Пишите задачи сюда или ботам отделов. Команды: /tasks — задачи, /report — сводка, /allow ID — дать доступ сотруднику, /learn текст — научить ботов, /team — команда, /hire — нанять агента, /cabinet — личный кабинет.' });
+    if (!people.nikita.tg) { people.nikita.tg = uid; save('people.json', people); }
+    return tg(bot, 'sendMessage', { chat_id: chatId, text: 'Вы назначены владельцем AI-офиса Импортекс. Пишите задачи сюда или ботам отделов. Команды: /tasks — задачи, /my — мои задачи, /people — люди и доступы, /bind логин ID — привязать сотрудника, /sync — синхронизация базы, /learn текст — научить ботов, /team — команда, /cabinet — личный кабинет.' });
   }
   if (!allowed(uid)) return tg(bot, 'sendMessage', { chat_id: chatId, text: `Доступ закрыт. Передайте руководителю ваш ID: ${uid}` });
-  if (text === '/team') return tg(bot, 'sendMessage', { chat_id: chatId, text: roster.map((a) => `${a.lead ? '★' : '•'} ${a.name} — ${a.role} (${BOTS[a.dept].name}, ${a.city === 'moscow' ? 'Москва' : 'Шанхай'}) [${a.id}]`).join('\n') + '\n\nНанять: /hire Имя | роль | ships, equit или office | moscow или shanghai\nУволить: /fire id' });
+  if (text === '/start') {
+    const l = personByTg(uid);
+    return send(botKey, chatId, l ? `${people[l].name}, это ваш личный ассистент в офисе Импортекс. Пишите вопросы и задачи: на простое отвечу сразу, работу отделов поставлю в очередь и пришлю отчёт сюда. /my — ваши задачи.` : 'Доступ есть. Пишите задачи. /tasks — список задач.');
+  }
+  if (text === '/team') return send(botKey, chatId, Object.entries(DIRS()).filter(([, d]) => !d.space || hasSpace(uid === state.owner ? 'owner' : personByTg(uid), d.space)).map(([k, d]) => `${d.name} [${k}]:\n` + roster.filter((a) => a.direction === k).map((a) => `  ${a.lead ? '★' : '•'} ${sig(a)} [${a.id}]`).join('\n')).join('\n') + `\n\nНанять: /hire Имя | роль | ${Object.keys(DIRS()).join(', ')} | moscow или shanghai\nУволить: /fire id\nДерево с людьми и задачами: /org`);
   if (text.startsWith('/hire') && uid === state.owner) {
-    const [name, role, dept = botKey, city = 'shanghai'] = text.replace(/^\/hire(@\w+)?\s*/, '').split('|').map((x) => x.trim());
-    if (!name || !role || !BOTS[dept]) return tg(bot, 'sendMessage', { chat_id: chatId, text: 'Формат: /hire Имя | роль | ships, equit или office | moscow или shanghai' });
-    const lead = roster.find((a) => a.dept === dept && a.lead);
-    const a = { id: `a${Date.now().toString(36)}`, name, role, dept, city: city === 'moscow' ? 'moscow' : 'shanghai', hq: lead?.hq || 'importex', floor: 'Новые сотрудники' };
+    const [name, role, dirKey = botKey, city = 'shanghai'] = text.replace(/^\/hire(@\w+)?\s*/, '').split('|').map((x) => x.trim());
+    const d = DIRS()[dirKey];
+    if (!name || !role || !d) return send(botKey, chatId, `Формат: /hire Имя | роль | ${Object.keys(DIRS()).join(', ')} | moscow или shanghai`);
+    const lead = roster.find((a) => a.direction === dirKey && a.lead);
+    const a = { id: `a${Date.now().toString(36)}`, name, role, dept: BOTS[d.bot] ? d.bot : 'office', direction: dirKey, city: city === 'moscow' ? 'moscow' : 'shanghai', hq: lead?.hq || 'importex', floor: 'Новые сотрудники' };
     roster.push(a); save('agents.json', roster);
-    return tg(bot, 'sendMessage', { chat_id: chatId, text: `Нанят: ${sig(a)} в ${BOTS[dept].name}. Он уже сидит на карте и получает задачи своего отдела.` });
+    return send(botKey, chatId, `Нанят: ${sig(a)} в направление «${d.name}». Получает задачи этого направления.`);
   }
   if (text.startsWith('/fire') && uid === state.owner) {
     const i = roster.findIndex((a) => a.id === text.split(/\s+/)[1] && !a.lead);
@@ -262,63 +645,159 @@ async function handle(botKey, bot, msg) {
     const model = await pickGptModel();
     return tg(bot, 'sendMessage', { chat_id: chatId, text: !gptKey() ? 'Ключ OpenAI на сервере не найден. Добавьте его командой обновления с параметром openai.' : `Перекрёстная проверка ChatGPT: ${state.crosscheck === false ? 'выключена' : 'включена'}${model ? ` (модель ${model})` : ', но модель не найдена: проверьте ключ'}.\n/crosscheck on — включить, /crosscheck off — выключить.` });
   }
+  // passwords: never shown in Telegram; a one-time link goes only to the person's own linked private chat
   if (text === '/accounts' && uid === state.owner) {
-    const lines = Object.entries(accounts).map(([l, a]) => `${a.name}: логин ${l}${a.mustChange ? `, временный пароль ${a.temp}` : ', пароль уже свой'}`);
-    return tg(bot, 'sendMessage', { chat_id: chatId, text: `Входы в город (${process.env.SITE_URL || 'https://nxpayhub.github.io/importex-city-site/'}). Временный пароль действует до первого входа, потом человек ставит свой.\n\n${lines.join('\n')}\n\nСбросить пароль: /resetpass логин` });
+    const lines = Object.entries(accounts).map(([l, a]) => `${a.name} [${l}]: ${a.mustChange ? 'пароль ещё не задан' : `свой пароль с ${(a.changedAt || '').slice(0, 10)}`}; Telegram ${people[l]?.tg ? 'привязан' : 'не привязан'}`);
+    return send(botKey, chatId, `Входы в город. Пароли не показываются: человек задаёт свой по одноразовой ссылке (30 минут), которая приходит только ему в личку.\n\n${lines.join('\n')}\n\nСам человек: /password в личке боту.\nВладелец: /resetpass логин (ссылка уйдёт человеку, не вам).`);
   }
   if (text.startsWith('/resetpass') && uid === state.owner) {
     const l = (text.split(/\s+/)[1] || '').toLowerCase();
-    if (!accounts[l]) return tg(bot, 'sendMessage', { chat_id: chatId, text: `Нет такого логина. Логины: ${Object.keys(accounts).join(', ')}` });
-    const pw = tempPass(); setPass(l, pw, true);
+    if (!accounts[l]) return send(botKey, chatId, `Нет такого логина. Логины: ${Object.keys(accounts).join(', ')}`);
+    const to = people[l]?.tg;
+    if (!to) return send(botKey, chatId, `${accounts[l].name}: Telegram не привязан, ссылку отправить некуда. Сначала: /bind ${l} ID`);
     for (const [k, v] of Object.entries(sessions)) if (v.login === l) delete sessions[k];
     save('sessions.json', sessions);
-    return tg(bot, 'sendMessage', { chat_id: chatId, text: `${accounts[l].name}: новый временный пароль ${pw}` });
+    accounts[l].mustChange = true; save('accounts.json', accounts);
+    await send('office', to, `Ссылка для нового пароля к городу (одноразовая, 30 минут, никому не пересылайте). Логин: ${l}\n${resetLink(l)}`);
+    audit('Telegram', 'password.reset', l, 'ссылка отправлена в личку человеку');
+    return send(botKey, chatId, `${accounts[l].name}: старые входы закрыты, одноразовая ссылка отправлена ${to === chatId ? 'вам в личку' : `${accounts[l].name} в личку (вам ссылка не показывается)`}.`);
   }
   if (text.startsWith('/learn') && uid === state.owner) {
-    const add = text.replace(/^\/learn(@\w+)?\s*/, '').trim();
-    if (!add) return tg(bot, 'sendMessage', { chat_id: chatId, text: 'Пришлите /learn и текст: проекты, сделки, правила. Можно частями, каждое сообщение добавится в базу знаний всех ботов. /knowledge — посмотреть объём, /forget — очистить.' });
-    fs.appendFileSync(KFILE, `\n${add}\n`);
-    return tg(bot, 'sendMessage', { chat_id: chatId, text: `Запомнил. В базе знаний ${knowledge().length} символов, её видят все три бота.` });
+    let add = text.replace(/^\/learn(@\w+)?\s*/, '').trim();
+    const sp = (add.match(/^#(\w+)/) || [])[1];
+    if (sp && !SPACES[sp]) return send(botKey, chatId, `Нет такого пространства. Есть: ${Object.keys(SPACES).map((k) => '#' + k).join(', ')}`);
+    if (sp) add = add.replace(/^#\w+\s*/, '');
+    if (!add) return send(botKey, chatId, `/learn текст — в общую базу (только несекретное: её видят все агенты и проверка ChatGPT).\n/learn #prices текст — цены и КП, видят только люди с доступом к ценам.\n/learn #accounting текст — бухгалтерия.\nПространства: ${Object.keys(SPACES).map((k) => '#' + k).join(', ')}\n/knowledge — что в базах, /forget или /forget #пространство — очистить.`);
+    if (!sp && MONEY.test(add)) return send(botKey, chatId, 'Похоже на цены или суммы. В общую базу такое не кладу: её видят все агенты и ChatGPT. Если это внутренние цены: /learn #prices текст. Если сумма не секретная, напишите её без валюты.');
+    fs.appendFileSync(kfile(sp), `\n${add}\n`);
+    audit('Telegram', 'knowledge.add', sp || 'general', `${add.length} символов`);
+    return send(botKey, chatId, sp ? `Записал в закрытую базу «${SPACES[sp]}» (${knowledge(sp).length} символов). Её видят только агенты, работающие для людей с этим доступом. В ChatGPT такие задачи не уходят.` : `Записал в общую базу (${knowledge().length} символов). Её видят все агенты и проверка ChatGPT.`);
   }
-  if (text === '/knowledge' && uid === state.owner) return tg(bot, 'sendMessage', { chat_id: chatId, text: `В базе знаний ${knowledge().length} символов.\n\n${knowledge().slice(0, 1500) || '(пусто)'}` });
-  if (text === '/forget' && uid === state.owner) { fs.writeFileSync(KFILE, ''); return tg(bot, 'sendMessage', { chat_id: chatId, text: 'База знаний очищена.' }); }
+  if (text === '/knowledge' && uid === state.owner) return send(botKey, chatId, `Общая база: ${knowledge().length} символов.\n${Object.keys(SPACES).map((sp) => `#${sp}: ${knowledge(sp).length} символов`).join('\n')}\n\nНачало общей базы:\n${knowledge().slice(0, 1500) || '(пусто)'}${MONEY.test(knowledge()) ? '\n\nВнимание: в общей базе есть суммы с валютой. Если это внутренние цены, перенесите их: /forget и /learn #prices.' : ''}`);
+  if (text.startsWith('/forget') && uid === state.owner) {
+    const sp = (text.match(/#(\w+)/) || [])[1];
+    if (sp && !SPACES[sp]) return send(botKey, chatId, 'Нет такого пространства.');
+    fs.writeFileSync(kfile(sp), '');
+    audit('Telegram', 'knowledge.forget', sp || 'general', 'очищено');
+    return send(botKey, chatId, sp ? `Закрытая база «${SPACES[sp]}» очищена.` : 'Общая база знаний очищена.');
+  }
   if (text.startsWith('/allow') && uid === state.owner) {
     const id = Number(text.split(/\s+/)[1]);
     if (id) { state.allowed.push(id); save('state.json', state); }
-    return tg(bot, 'sendMessage', { chat_id: chatId, text: id ? `Доступ выдан: ${id}` : 'Формат: /allow 123456789' });
+    return tg(bot, 'sendMessage', { chat_id: chatId, text: id ? `Доступ выдан: ${id}. Лучше привязать человека: /bind логин ${id}` : 'Формат: /allow 123456789' });
   }
-  if (text === '/tasks' || text === '/report') {
-    const open = tasks.filter((t) => t.status !== 'done');
-    const lines = tasks.slice(-15).reverse().map((t) => `${t.id} · ${STATUS[t.status]} · ${t.company}: ${t.title}`);
-    return tg(bot, 'sendMessage', { chat_id: chatId, text: `Задач всего: ${tasks.length}, открытых: ${open.length}\n\n${lines.join('\n') || 'Пока задач нет.'}` });
+  // people, Telegram links and closed spaces (owner only); nothing here changes Telegram group membership
+  if (text === '/people' && uid === state.owner) {
+    const lines = Object.entries(people).map(([l, p]) => `${p.name} [${l}]: Telegram ${p.tg || 'не привязан'}; руководитель: ${p.manager ? pname(p.manager) : 'не задан'}; закрытые: ${Object.keys(SPACES).filter((sp) => hasSpace(l, sp)).map((sp) => SPACES[sp] + (p.spaces.includes(sp) ? '' : ' (как руководитель)')).join(', ') || 'нет'}`);
+    return send(botKey, chatId, `${lines.join('\n')}\n\nПривязать: /bind логин TelegramID (ID человек узнаёт, написав боту)\nОтвязать: /unbind логин\nОткрыть закрытое: /grant логин ${Object.keys(SPACES).join('|')}\nЗакрыть: /revoke логин пространство`);
+  }
+  if (/^\/(bind|unbind|grant|revoke)\b/.test(text) && uid === state.owner) {
+    const [cmd, l, arg] = text.slice(1).split(/\s+/);
+    const p = people[(l || '').toLowerCase()];
+    if (!p) return send(botKey, chatId, `Нет такого логина. Логины: ${Object.keys(people).join(', ')}`);
+    if (cmd === 'bind') { const id = Number(arg); if (!id) return send(botKey, chatId, 'Формат: /bind логин 123456789'); for (const q of Object.values(people)) if (q.tg === id) q.tg = null; p.tg = id; }
+    if (cmd === 'unbind') p.tg = null;
+    if (cmd === 'grant' || cmd === 'revoke') {
+      if (!SPACES[arg]) return send(botKey, chatId, `Пространства: ${Object.keys(SPACES).join(', ')}`);
+      p.spaces = cmd === 'grant' ? [...new Set([...p.spaces, arg])] : p.spaces.filter((s) => s !== arg);
+    }
+    save('people.json', people);
+    const key = (l || '').toLowerCase();
+    const derived = Object.keys(SPACES).filter((sp) => !p.spaces.includes(sp) && managesSpace(key, sp));
+    audit('Telegram', `person.${cmd}`, key, `${p.name}: Telegram ${p.tg || '—'}, закрытые: ${p.spaces.join(', ') || 'нет'}${derived.length ? `; как руководитель: ${derived.join(', ')}` : ''}`);
+    return send(botKey, chatId, `${p.name}: Telegram ${p.tg || 'не привязан'}; закрытые: ${p.spaces.map((s) => SPACES[s]).join(', ') || 'нет'}${derived.length ? `; как руководитель направления: ${derived.map((s) => SPACES[s]).join(', ')} (снимается только через /setdir)` : ''}.`);
+  }
+  const me = personByTg(uid) || (uid === state.owner ? 'nikita' : null);
+  const isOwner = uid === state.owner;
+  const mine = (t) => isOwner || (me && (t.requester === me || t.owner === me));
+  if (text.startsWith('/assign') && isOwner) {
+    const [, id, l] = text.split(/\s+/);
+    const t = tasks.find((x) => x.id === id);
+    if (!t || !people[l]) return send(botKey, chatId, 'Формат: /assign T-2001 логин');
+    t.owner = l; save('tasks.json', tasks); audit('Telegram', 'task.owner', t.id, people[l].name);
+    return send(botKey, chatId, `${t.id}: ответственный ${people[l].name}.`);
+  }
+  if (text.startsWith('/retry')) {
+    const t = tasks.find((x) => x.id === text.split(/\s+/)[1]);
+    if (!t || t.v !== 2 || !mine(t)) return send(botKey, chatId, 'Не нашёл вашу задачу.');
+    setStatus(t, 'queued', me ? people[me].name : 'владелец'); pump();
+    return send(botKey, chatId, `${t.id} снова в очереди.`);
+  }
+  if (text.startsWith('/sync') && isOwner) {
+    if (/now/.test(text)) await pullBook().catch((e) => syncLog({ source: 'github', ok: false, error: e.message }));
+    return send(botKey, chatId, syncReport());
+  }
+  const viewer = isOwner ? 'owner' : me;
+  if (text === '/password') {
+    if (!me || msg.chat.type !== 'private') return send(botKey, chatId, 'Ссылку можно получить только в личке, после привязки Telegram владельцем (/bind).');
+    for (const [k, v] of Object.entries(sessions)) if (v.login === me) delete sessions[k];
+    save('sessions.json', sessions);
+    audit(people[me].name, 'password.link', me, 'ссылка в личку');
+    return send('office', people[me].tg, `Ссылка для нового пароля к городу (одноразовая, 30 минут, никому не пересылайте). Логин: ${me}\n${resetLink(me)}`);
+  }
+  if (/^\/(setmanager|setdir)\b/.test(text) && isOwner) {
+    const [cmd, key, val] = text.slice(1).split(/\s+/);
+    const v = !val || val === '-' ? null : val.toLowerCase();
+    if (v && !people[v]) return send(botKey, chatId, `Нет такого логина. Логины: ${Object.keys(people).join(', ')}`);
+    if (cmd === 'setmanager') {
+      if (!people[key]) return send(botKey, chatId, 'Формат: /setmanager логин руководитель (или - чтобы убрать)');
+      if (v && (v === key || chainUp(v).includes(key))) return send(botKey, chatId, 'Так получится круг: руководитель не может быть подчинённым своего подчинённого.');
+      people[key].manager = v; save('people.json', people);
+    } else {
+      if (!DIRS()[key]) return send(botKey, chatId, `Формат: /setdir направление логин (или -). Направления: ${Object.keys(DIRS()).join(', ')}`);
+      const d = DIRS()[key], before = dirManager(key);
+      d.manager = v; save('org.json', org); // one write: access moves together with the manager (see hasSpace)
+      if (d.space) {
+        const now = dirManager(key);
+        const left = before !== now && !hasSpace(before, d.space);
+        audit('Telegram', 'org.space', key, `«${SPACES[d.space]}»: доступ имеет ${pname(now)} как руководитель направления${left ? `; ${pname(before)} доступ потерял(а)` : ''}`);
+        await send(botKey, chatId, `Закрытое направление «${d.name}»: доступ теперь имеет ${pname(now)} как руководитель направления.${before !== now ? (left ? ` ${pname(before)} больше не имеет доступа.` : ` ${pname(before)} сохраняет доступ: он выдан отдельно (/grant).`) : ''}`);
+      }
+    }
+    audit('Telegram', `org.${cmd}`, key, v || 'не задан');
+    return send(botKey, chatId, `Готово.\n\n${orgTree(viewer)}`);
+  }
+  if (/^\/setstaff\b/.test(text) && isOwner) {
+    const [, key, val] = text.split(/\s+/);
+    if (!DIRS()[key]) return send(botKey, chatId, `Формат: /setstaff направление логин,логин (или -). Направления: ${Object.keys(DIRS()).join(', ')}`);
+    const list = !val || val === '-' ? [] : val.toLowerCase().split(',').filter(Boolean);
+    const bad = list.filter((l) => !people[l]);
+    if (bad.length) return send(botKey, chatId, `Нет таких логинов: ${bad.join(', ')}. Логины: ${Object.keys(people).join(', ')}`);
+    DIRS()[key].staff = list; save('org.json', org);
+    audit('Telegram', 'org.setstaff', key, list.join(',') || 'нет');
+    return send(botKey, chatId, `Готово.\n\n${orgTree(viewer)}`);
+  }
+  if (text === '/org') return send(botKey, chatId, orgTree(viewer));
+  if (text === '/summary') return send(botKey, chatId, digest(viewer, me) || 'В вашей ветке открытых задач нет.');
+  if (text.startsWith('/branch')) {
+    const arg = text.split(/\s+/)[1] || me || ROOT;
+    const one = tasks.find((x) => x.id === arg);
+    if (one) return send(botKey, chatId, canView(viewer, one) ? taskCard(one) : 'Не нашёл задачу.');
+    const sc = scope(viewer);
+    const allowedKey = people[arg] ? sc.team.has(arg) : DIRS()[arg] ? sc.dirs.has(arg) : agentById(arg) ? sc.dirs.has(agentById(arg).direction) : false;
+    if (!allowedKey) return send(botKey, chatId, `Формат: /branch логин | направление | id роли | T-…\nДоступно вам: ${[...sc.team].join(', ') || '—'}; направления: ${[...sc.dirs].join(', ') || '—'}`);
+    const list = branchTasks(arg).filter((t) => canView(viewer, t));
+    return send(botKey, chatId, `Ветка ${people[arg] ? pname(arg) : DIRS()[arg]?.name || sig(agentById(arg))}: задач ${list.length}\n\n` + (list.slice(-15).reverse().map(taskLine).join('\n') || 'Пока задач нет.'));
+  }
+  if (text === '/tasks' || text === '/report' || text === '/my') {
+    const vis = tasks.filter((t) => canView(viewer, t) && (text !== '/my' || mine(t)));
+    const open = vis.filter((t) => !['done', 'rejected'].includes(t.status));
+    const lines = vis.slice(-15).reverse().map(taskLine);
+    return send(botKey, chatId, `Задач: ${vis.length}, открытых: ${open.length}\n\n${lines.join('\n') || 'Пока задач нет.'}${text === '/my' ? '' : '\n\nТолько свои: /my'}`);
   }
   if (text.startsWith('/done ')) {
     const t = tasks.find((x) => x.id === text.split(/\s+/)[1]);
-    if (t) { t.status = 'done'; save('tasks.json', tasks); audit('Telegram', 'task.approve', t.id, 'готово'); }
-    return tg(bot, 'sendMessage', { chat_id: chatId, text: t ? `${t.id} закрыта.` : 'Не нашёл задачу.' });
+    if (!t || !canView(viewer, t) || (t.v === 2 && !mine(t) && dirManager(t.direction) !== me)) return send(botKey, chatId, 'Не нашёл задачу.');
+    setStatus(t, 'done', me ? people[me].name : 'владелец'); audit('Telegram', 'task.approve', t.id, 'готово');
+    return send(botKey, chatId, `${t.id} закрыта.`);
   }
-  const task = text.startsWith('/') ? null : newTask(botKey, text, msg.from.first_name || String(uid));
-  const key = `${botKey}:${chatId}`;
-  const h = (history[key] ||= []);
-  h.push({ role: 'user', content: text });
-  addLog(botKey, 'dm', msg.from.first_name || String(uid), text, task?.id);
-  while (h.length > 20) h.shift();
+  if (text.startsWith('/')) return;
+  // everything else: the person's assistant answers or the coordinator queues a task for the departments
   await tg(bot, 'sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
-  let answer;
-  const agent = task ? await pickAgent(botKey, text) : agentById(botKey);
-  if (task) { task.agent = agent.id; }
-  try { answer = await claude(persona(agent), h); } catch (e) { answer = `Не получилось ответить: ${e.message}`; }
-  if (!agent.lead) answer = `${sig(agent)}:\n${answer}`;
-  h.push({ role: 'assistant', content: answer });
-  if (task) answer += await crossCheck(text, answer);
-  save('history.json', history);
-  addLog(botKey, 'dm', sig(agent), answer, task?.id, agent.id);
-  if (task) { task.status = 'review'; save('tasks.json', tasks); }
-  await tg(bot, 'sendMessage', { chat_id: chatId, text: (task ? `${task.id}\n` : '') + answer.slice(0, 4000) });
-  // the office bot keeps the owner informed about work in the departments
-  if (botKey !== 'office' && state.owner && uid !== state.owner) {
-    await tg(BOTS.office, 'sendMessage', { chat_id: state.owner, text: `${bot.name}: новая задача ${task?.id} от ${msg.from.first_name}: ${text.slice(0, 200)}` }).catch(() => {});
-  }
+  const who = me ? people[me].name : msg.from.first_name || String(uid);
+  await intake({ text, login: me, who, uid, where: { bot: botKey, chat: chatId }, hintTopic: botKey === 'office' ? null : TOPIC_OF_DIR[botKey] });
+  // the office bot keeps the owner informed about work that comes in through the department bots
+  if (botKey !== 'office' && state.owner && !isOwner) send('office', state.owner, `${bot.name}: сообщение от ${who}: ${text.slice(0, 200)}`).catch(() => {});
 }
 
 async function poll(botKey) {
@@ -347,41 +826,85 @@ function mergeBook(up, via) {
     added[t] = 0;
     for (const r of up.tables[t] || []) if (r && r[k] && !have.has(r[k])) { book.tables[t].push(r); have.add(r[k]); added[t]++; }
   }
-  book.imports.push(...(up.imports || []).slice(-3), { at: new Date().toISOString(), via, added });
+  const seen = new Set(book.imports.map((i) => `${i.at}|${i.file || i.via}`));
+  for (const i of (up.imports || []).slice(-3)) if (!seen.has(`${i.at}|${i.file || i.via}`)) book.imports.push(i); // Drive imports, once each
+  book.imports.push({ at: new Date().toISOString(), via, added });
   book.snapshot_date = up.snapshot_date || book.snapshot_date;
   if (up.extras) book.extras = up.extras; // vessel specs and RFQ comparison: a snapshot, replaced as a whole
   save('projects-book.json', book);
   return added;
 }
-// Daily pull of private-data/history.json from the private repo (filled every day from the Google Drive inbox).
+// Sync journal (data/sync.json): every pull of the history book is written down with its time, the commit
+// of private-data/history.json it read and what it added, so nobody has to ask «загрузилось или нет».
+const sync = load('sync.json', []);
+function syncLog(e) { sync.push({ t: new Date().toISOString(), ...e }); while (sync.length > 300) sync.shift(); save('sync.json', sync); return e; }
+const BOOK_REF = () => process.env.BOOK_REF || 'claude/project-thread-j1v8of';
+// Pull of private-data/history.json from the private repo (filled every day from the Google Drive inbox).
 // Needs BOOK_GITHUB_TOKEN (read-only, Contents of importex-city) in .env; BOOK_REF picks the branch.
+// The file is downloaded only when its last commit changed.
 async function pullBook() {
   const tok = (process.env.BOOK_GITHUB_TOKEN || '').trim();
-  if (!tok) return null;
-  const ref = process.env.BOOK_REF || 'claude/project-thread-j1v8of';
-  const r = await fetch(`https://api.github.com/repos/nxpayhub/importex-city/contents/private-data/history.json?ref=${encodeURIComponent(ref)}`,
-    { headers: { authorization: `Bearer ${tok}`, accept: 'application/vnd.github.raw+json', 'user-agent': 'importex-core' } });
+  if (!tok) return syncLog({ source: 'github', ok: false, error: 'нет BOOK_GITHUB_TOKEN в .env' });
+  const ref = BOOK_REF();
+  const h = { authorization: `Bearer ${tok}`, 'user-agent': 'importex-core' };
+  const c = await fetch(`https://api.github.com/repos/nxpayhub/importex-city/commits?path=private-data/history.json&sha=${encodeURIComponent(ref)}&per_page=1`, { headers: { ...h, accept: 'application/vnd.github+json' } });
+  if (!c.ok) throw new Error(`GitHub ${c.status} (коммиты)`);
+  const [last] = await c.json();
+  if (!last) throw new Error(`нет private-data/history.json в ветке ${ref}`);
+  const commit = { sha: last.sha.slice(0, 7), at: last.commit.committer.date, message: last.commit.message.split('\n')[0].slice(0, 120) };
+  state.lastBookPull = new Date().toISOString(); save('state.json', state);
+  if (state.bookSha === last.sha) return syncLog({ source: 'github', ok: true, commit, unchanged: true });
+  const r = await fetch(`https://api.github.com/repos/nxpayhub/importex-city/contents/private-data/history.json?ref=${last.sha}`, { headers: { ...h, accept: 'application/vnd.github.raw+json' } });
   if (!r.ok) throw new Error(`GitHub ${r.status}`);
   const up = await r.json();
   if (!up.tables) throw new Error('нет tables');
-  const added = mergeBook(up, 'github');
-  state.lastBookPull = new Date().toISOString(); save('state.json', state);
+  const added = mergeBook(up, `github ${commit.sha}`);
+  state.bookSha = last.sha; save('state.json', state);
+  const drive = (up.imports || []).at(-1) || null;
   const n = Object.values(added).reduce((a, b) => a + b, 0);
-  if (n && state.owner) tg(BOTS.office, 'sendMessage', { chat_id: state.owner, text: `База города пополнена из Google Диска: +${added.projects} проектов, +${added.quotes} цен/КП, +${added.events} событий, +${added.tasks} задач.` }).catch(() => {});
-  return added;
+  if (n && state.owner) tg(BOTS.office, 'sendMessage', { chat_id: state.owner, text: `База города пополнена (коммит ${commit.sha}, ${commit.message}): +${added.projects} проектов, +${added.quotes} цен/КП, +${added.events} событий, +${added.tasks} задач.` }).catch(() => {});
+  return syncLog({ source: 'github', ok: true, commit, added, drive: drive && { file: drive.file || drive.name, at: drive.at } });
 }
-setTimeout(() => pullBook().catch((e) => console.error('book pull', e.message)), 20e3);
-setInterval(() => pullBook().catch((e) => console.error('book pull', e.message)), 3 * 3600e3);
+const pullSafe = () => pullBook().catch((e) => { console.error('book pull', e.message); syncLog({ source: 'github', ok: false, error: e.message }); });
+setTimeout(pullSafe, 20e3);
+setInterval(pullSafe, 3 * 3600e3);
+function syncStatus() {
+  const book = load('projects-book.json', null);
+  const lastOk = [...sync].reverse().find((e) => e.ok && !e.unchanged) || null;
+  const lastTry = sync.at(-1) || null;
+  const drive = [...(book?.imports || [])].reverse().find((i) => i.file || i.name) || null;
+  return {
+    schedule: { drive: 'ежедневно 11:47 (Бангкок), задача Claude «Загрузка ChatGPT в город»', server: 'каждые 3 часа и через 20 с после старта', ref: BOOK_REF() },
+    token: !!(process.env.BOOK_GITHUB_TOKEN || '').trim(),
+    lastTry, lastOk, lastDriveImport: drive && { file: drive.file || drive.name, at: drive.at, added: drive.added },
+    nextTry: state.lastBookPull ? new Date(Date.parse(state.lastBookPull) + 3 * 3600e3).toISOString() : null,
+    book: book ? { snapshot: book.snapshot_date, projects: book.tables?.projects?.length || 0, quotes: book.tables?.quotes?.length || 0 } : null,
+    journal: sync.slice(-30)
+  };
+}
+function syncReport() {
+  const s = syncStatus();
+  const line = (e) => !e ? '—' : `${bkk(e.t)}: ${e.ok ? (e.unchanged ? `без изменений (коммит ${e.commit?.sha})` : `загружено, коммит ${e.commit?.sha} «${e.commit?.message}», +${Object.values(e.added || {}).reduce((a, b) => a + b, 0)} записей`) : `ошибка: ${e.error}`}`;
+  return `Синхронизация базы\n`
+    + `• Импорт с Google Диска: ${s.schedule.drive}. Последний в книге: ${s.lastDriveImport ? `${s.lastDriveImport.file}, ${bkk(s.lastDriveImport.at)}` : 'нет'}\n`
+    + `• Сервер: ${s.schedule.server}, ветка ${s.schedule.ref}, токен ${s.token ? 'есть' : 'НЕТ (curl … | bash -s book)'}\n`
+    + `• Последняя проверка: ${line(s.lastTry)}\n`
+    + `• Последняя загрузка с изменениями: ${line(s.lastOk)}\n`
+    + `• Следующая проверка: ${bkk(s.nextTry)}\n`
+    + `• В книге: ${s.book ? `${s.book.projects} проектов, ${s.book.quotes} цен/КП, срез ${s.book.snapshot || '?'}` : 'пусто'}\n\nЗабрать сейчас: /sync now`;
+}
 
-// morning report at 09:00 Bangkok time
+// morning digests at 09:00 Bangkok time: every manager with Telegram gets their branch, the owner gets everything
 setInterval(async () => {
   const now = new Date(Date.now() + 7 * 3600 * 1000);
   const tag = now.toISOString().slice(0, 10);
-  if (now.getUTCHours() === 9 && state.lastReport !== tag && state.owner) {
-    state.lastReport = tag; save('state.json', state);
-    const open = tasks.filter((t) => t.status !== 'done');
-    const text = `Доброе утро! Сводка AI-офиса на ${tag}.\nОткрытых задач: ${open.length}\n` + open.slice(-10).map((t) => `• ${t.id} · ${STATUS[t.status]} · ${t.company}: ${t.title}`).join('\n');
-    tg(BOTS.office, 'sendMessage', { chat_id: state.owner, text }).catch(() => {});
+  if (now.getUTCHours() !== 9 || state.lastReport === tag) return;
+  state.lastReport = tag; save('state.json', state);
+  for (const [l, p] of Object.entries(people)) {
+    if (!p.tg || !isManager(l)) continue;
+    const old = l === ROOT ? tasks.filter((t) => t.v !== 2 && isOpen(t)).length : 0;
+    const d = digest(l, l);
+    if (d || old) send('office', p.tg, `Доброе утро! ${tag}.\n${d || 'В ветке открытых задач нет.'}${old ? `\n\nСтарых задач (до оргструктуры) открыто: ${old}. Список: /tasks` : ''}`).catch(() => {});
   }
 }, 60 * 1000);
 
@@ -407,6 +930,22 @@ http.createServer(async (req, res) => {
     audit(a.name, 'login', '-', 'вход');
     return json({ token, name: a.name, mustChange: !!a.mustChange });
   }
+  // one-time password link (from /password or /resetpass): no session needed, the token is the proof
+  if (req.url.startsWith('/api/reset') && req.method === 'POST') {
+    const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress, now = Date.now();
+    const tr = (tries.get(ip) || []).filter((t) => now - t < 15 * 60e3);
+    if (tr.length >= 10) return json({ error: 'Слишком много попыток. Подождите 15 минут.' }, 429);
+    const { token, password } = await body(req);
+    const r = resets[sha(token || '')];
+    if (!r || r.exp < now || !accounts[r.login]) { tr.push(now); tries.set(ip, tr); return json({ error: 'Ссылка недействительна или устарела. Получите новую: /password в личке боту.' }, 400); }
+    if (String(password || '').length < 8) return json({ error: 'Пароль должен быть не короче 8 символов' }, 400);
+    delete resets[sha(token)]; save('resets.json', resets);
+    setPass(r.login, password, false);
+    for (const [k, v] of Object.entries(sessions)) if (v.login === r.login) delete sessions[k];
+    save('sessions.json', sessions);
+    audit(accounts[r.login].name, 'password.set', r.login, 'пароль задан по одноразовой ссылке');
+    return json({ ok: true, login: r.login });
+  }
   const me = session(req);
   const owner = state.cabinetKey && req.headers['x-key'] === state.cabinetKey;
   if (!owner && !me) return json({ error: 'нет доступа' }, 401);
@@ -415,13 +954,14 @@ http.createServer(async (req, res) => {
   if (req.url.startsWith('/api/password') && req.method === 'POST' && me) {
     const { password } = await body(req);
     if (String(password || '').length < 8) return json({ error: 'Пароль должен быть не короче 8 символов' }, 400);
-    if (accounts[me.login].temp === password) return json({ error: 'Придумайте новый пароль, не временный' }, 400);
     setPass(me.login, password, false);
     audit(me.name, 'password', '-', 'пароль изменён');
     return json({ ok: true });
   }
   if (req.url.startsWith('/api/logout') && me) { delete sessions[req.headers['x-token']]; save('sessions.json', sessions); return json({ ok: true }); }
-  if (me?.mustChange) return json({ error: 'Сначала смените временный пароль' }, 403);
+  if (me?.mustChange) return json({ error: 'Сначала задайте свой пароль: /password в личке боту' }, 403);
+  const who = me ? me.login : 'owner'; // whose branch this request may see
+  const full = who === 'owner' || who === ROOT;
   // urgency and delivery time per project, set from the register
   if (req.url.startsWith('/api/meta') && req.method === 'POST') {
     const { id, urgency, delivery } = await body(req);
@@ -436,32 +976,63 @@ http.createServer(async (req, res) => {
     return json({ ok: true, meta: m });
   }
   if (req.url.startsWith('/api/state')) {
+    // people see only tasks of spaces they are in; chat ids stay on the server
+    const vis = tasks.filter((t) => canView(who, t));
+    const byId = new Map(tasks.map((t) => [t.id, t]));
+    const hidden = new Set(tasks.filter((t) => !canView(who, t)).map((t) => t.id));
     return json({
-      tasks: tasks.slice(-150),
+      tasks: vis.slice(-150).map(({ reply, requesterTg, ...t }) => t),
+      topics: TOPICS,
       agents: Object.entries(BOTS).map(([key, b]) => ({ key, name: b.name, company: b.company || 'Импортекс' })),
-      roster,
-      log: log.slice(-200),
+      roster: roster.filter((a) => a.name), // unnamed roles are not drawn on the map
+      directions: Object.fromEntries(Object.entries(DIRS()).map(([k, d]) => [k, { name: d.name, closed: !!d.space }])),
+      log: log.filter((e) => canViewLog(who, e, byId)).slice(-200),
       knowledge: knowledge().length,
-      control: { agents: control.agents, audit: control.audit.slice(-200), version: 1 }
+      control: { agents: control.agents, audit: control.audit.filter((e) => full || !hidden.has(e.target)).slice(-200), version: 1 }
+    });
+  }
+  if (req.url.split('?')[0] === '/api/sync') return json(syncStatus());
+  if (req.url.split('?')[0] === '/api/people') return full ? json({ people: Object.fromEntries(Object.entries(people).map(([l, p]) => [l, { name: p.name, telegram: !!p.tg, spaces: p.spaces, manager: p.manager, note: p.note }])), spaces: SPACES, topics: TOPICS, group: !!state.group, closedGroups: Object.values(state.closed) }) : json({ error: 'только владелец' }, 403);
+  // the org tree with open-task counts the caller may see; closed directions show no numbers without the space
+  if (req.url.split('?')[0] === '/api/org') {
+    const sc = scope(who);
+    const open = (f) => tasks.filter((t) => t.v === 2 && isOpen(t) && canView(who, t) && f(t)).length;
+    return json({
+      full: sc.full,
+      root: sc.full ? ROOT : undefined,
+      me: me ? me.login : 'owner',
+      // only the caller, the managers above them and the people below them (everyone for the owner)
+      people: Object.fromEntries([...sc.people].map((l) => {
+        const p = people[l], below = sc.team.has(l);
+        return [l, { name: p.name, note: p.note, manager: sc.people.has(p.manager) ? p.manager : null, ...(below ? { telegram: !!p.tg, assistant: { open: open((t) => t.requester === l) } } : {}) }];
+      })),
+      directions: Object.fromEntries([...sc.dirs].map((k) => {
+        const d = DIRS()[k], m = dirManager(k);
+        return [k, { name: d.name, manager: sc.people.has(m) ? m : null, managerName: pname(m), managerSet: !!d.manager, closed: !!d.space, open: open((t) => t.direction === k), staff: dirStaff(k).map(pname),
+          roles: roster.filter((a) => a.direction === k).map((a) => ({ id: a.id, name: a.name, role: a.role, lead: !!a.lead, open: open((t) => t.agent === a.id) })) }];
+      })),
+      tasks: tasks.filter((t) => t.v === 2 && canView(who, t)).slice(-100).map((t) => ({ id: t.id, title: t.title, status: t.status, direction: t.direction, requester: sc.people.has(t.requester) ? t.requester : null, from: t.from, owner: sc.people.has(t.owner) ? t.owner : null, agent: t.agent, chain: t.chain, summary: t.result?.summary || null, external: !!t.external, space: t.space || null, history: t.history }))
     });
   }
   if (req.url.startsWith('/api/send') && req.method === 'POST') {
     const { bot: botKey, text } = await body(req);
     const bot = BOTS[botKey];
     if (!bot || !text) return json({ error: 'bot и text обязательны' }, 400);
-    const task = newTask(botKey, text, 'Кабинет');
+    const login = me ? me.login : ROOT;
+    const task = newTask(botKey, text, pname(login), { v: 2, text: text.slice(0, 4000), direction: botKey, requester: login, owner: login, status: 'review' });
     const agent = await pickAgent(botKey, text);
     task.agent = agent.id;
-    addLog(botKey, 'cabinet', 'Вы', text, task.id);
-    const h = (history[`${botKey}:cabinet`] ||= []);
+    addLog(botKey, 'cabinet', pname(login), text, task.id);
+    const h = (history[`${botKey}:cabinet:${login}`] ||= []); // each person has their own cabinet conversation
     h.push({ role: 'user', content: text });
     while (h.length > 20) h.shift();
     let answer;
-    try { answer = await claude(persona(agent), h); } catch (e) { answer = `Ошибка: ${e.message}`; }
+    try { answer = await claude(persona(agent), h, { login }); } catch (e) { answer = `Ошибка: ${e.message}`; }
     h.push({ role: 'assistant', content: answer }); save('history.json', history);
-    answer += await crossCheck(text, answer);
+    if (!knowledgeSpaces(login, null).length) answer += await crossCheck(text, answer);
     addLog(botKey, 'cabinet', sig(agent), answer, task.id, agent.id);
-    task.status = 'review'; save('tasks.json', tasks);
+    task.result = { text: answer.slice(0, 8000), summary: answer.split('\n')[0].slice(0, 300), at: new Date().toISOString(), agent: agent.id };
+    setStatus(task, 'review', sig(agent));
     return json({ task: task.id, answer });
   }
   // Owner actions. None of them sends anything outside: approving a draft only marks the task;
@@ -471,11 +1042,13 @@ http.createServer(async (req, res) => {
     const t = b.task && tasks.find((x) => x.id === b.task);
     const a = b.agent && agentById(b.agent);
     const PRI = ['high', 'normal', 'low'];
+    if (t && !canView(who, t)) return json({ error: 'нет такой задачи' }, 404);
+    if (b.action?.startsWith('agent.') && !full) return json({ error: 'только владелец' }, 403);
     let result;
-    if (b.action === 'task.approve' && t) { t.status = 'done'; t.approvedAt = new Date().toISOString(); result = 'черновик принят, задача закрыта'; }
-    else if (b.action === 'task.reject' && t) { t.status = 'rejected'; t.note = String(b.note || '').slice(0, 500); result = `отклонено${t.note ? ': ' + t.note : ''}`; }
+    if (b.action === 'task.approve' && t) { setStatus(t, 'done', actor); t.approvedAt = new Date().toISOString(); result = 'черновик принят, задача закрыта'; }
+    else if (b.action === 'task.reject' && t) { setStatus(t, 'rejected', actor); t.note = String(b.note || '').slice(0, 500); result = `отклонено${t.note ? ': ' + t.note : ''}`; }
     else if (b.action === 'task.priority' && t && PRI.includes(b.value)) { t.priority = b.value; result = `приоритет ${b.value}`; }
-    else if (b.action === 'task.assign' && t && a) { t.agent = a.id; t.bot = a.dept; result = `назначено: ${sig(a)}`; }
+    else if (b.action === 'task.assign' && t && a) { t.agent = a.id; t.bot = a.dept; t.direction = a.direction; result = `назначено: ${sig(a)}`; }
     else if (b.action === 'agent.pause' && a) { (control.agents[a.id] ||= {}).paused = !!b.value; result = b.value ? 'агент на паузе' : 'агент снова принимает задачи'; }
     else if (b.action === 'agent.limit' && a) { const n = Math.max(0, Math.min(500, parseInt(b.value, 10) || 0)); (control.agents[a.id] ||= {}).limit = n; result = n ? `лимит ${n} задач в день` : 'без лимита'; }
     else return json({ error: 'неверное действие или нет такой задачи/агента' }, 400);
@@ -486,8 +1059,21 @@ http.createServer(async (req, res) => {
   }
   // Project history book (prices, КП versions, events, tasks). Lives only on this server, behind the key.
   // Upload is append-only: a record with a known id is never overwritten, so КП versions are kept.
-  if (req.url.startsWith('/api/book') && req.method === 'GET') { const b = load('projects-book.json', null); return b ? json({ ...b, meta: load('projects-meta.json', {}) }) : json({ error: 'история ещё не загружена' }, 404); }
+  // prices and КП only for people with the «prices» space (and the owner's key); others get projects and events without money
+  if (req.url.startsWith('/api/book') && req.method === 'GET') {
+    const b = load('projects-book.json', null);
+    if (!b) return json({ error: 'история ещё не загружена' }, 404);
+    if (hasSpace(who, 'prices')) return json({ ...b, meta: load('projects-meta.json', {}), prices: true });
+    const strip = (r, keys) => Object.fromEntries(Object.entries(r).filter(([k]) => !keys.includes(k)));
+    const tables = { ...b.tables,
+      quotes: [],
+      projects: (b.tables.projects || []).map((p) => strip(p, ['price_history'])),
+      events: (b.tables.events || []).map((e) => strip(e, ['cost'])) };
+    const extras = b.extras ? { seed: b.extras.seed ? { ...b.extras.seed, projects: (b.extras.seed.projects || []).map((p) => strip(p, ['price', 'prices', 'price_history', 'quotes', 'amount'])) } : undefined } : undefined;
+    return json({ ...b, tables, extras, meta: load('projects-meta.json', {}), prices: false });
+  }
   if (req.url.startsWith('/api/book') && req.method === 'POST') {
+    if (!hasSpace(who, 'prices')) return json({ error: 'загружать книгу с ценами могут только люди с доступом к ценам' }, 403);
     const up = await body(req, 8e6);
     if (!up.tables) return json({ error: 'нужен файл истории (tables)' }, 400);
     const added = mergeBook(up, 'cabinet');
@@ -511,3 +1097,7 @@ http.createServer(async (req, res) => {
 }).listen(8080, '127.0.0.1');
 
 for (const k of Object.keys(BOTS)) poll(k).catch((e) => console.error(k, e.message));
+// tasks that were being worked when the service stopped go back to the queue
+for (const t of tasks) if (t.v === 2 && t.status === 'work') { t.status = 'queued'; (t.history ||= []).push({ t: new Date().toISOString(), status: 'queued', by: 'перезапуск' }); }
+save('tasks.json', tasks);
+setTimeout(pump, 5000);
