@@ -11,12 +11,12 @@ import path from 'node:path';
 const here = path.dirname(new URL(import.meta.url).pathname);
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'importex-bot-'));
 fs.copyFileSync(path.join(here, '..', 'bot.mjs'), path.join(dir, 'bot.mjs'));
-fs.writeFileSync(path.join(dir, '.env'), 'TG_OFFICE=o\nTG_SHIPS=s\nTG_EQUIT=e\nANTHROPIC_API_KEY=sk-ant-test\nBOOK_GITHUB_TOKEN=github_pat_test\n');
+fs.writeFileSync(path.join(dir, '.env'), 'TG_OFFICE=o\nTG_SHIPS=s\nTG_EQUIT=e\nANTHROPIC_API_KEY=sk-ant-test\nBOOK_GITHUB_TOKEN=github_pat_test\nOPENAI_API_KEY=sk-test-openai\n');
 fs.mkdirSync(path.join(dir, 'data'));
 fs.writeFileSync(path.join(dir, 'data', 'state.json'), JSON.stringify({ owner: 1, allowed: [], offsets: {}, cabinetKey: 'k', group: -100, topics: {} }));
 fs.writeFileSync(path.join(dir, 'data', 'accounts.json'), JSON.stringify({ nikita: { name: 'Никита', temp: 'old-temp', salt: 's', hash: 'h', mustChange: true } }));
 
-const sent = [], upd = { o: [], s: [], e: [] };
+const sent = [], upd = { o: [], s: [], e: [] }, prompts = [], gptCalls = [];
 const J = (o) => new Response(JSON.stringify(o), { headers: { 'content-type': 'application/json' } });
 globalThis.fetch = async (url, opt = {}) => {
   url = String(url);
@@ -30,6 +30,7 @@ globalThis.fetch = async (url, opt = {}) => {
   }
   if (url.includes('api.anthropic.com')) {
     const b = JSON.parse(opt.body), sys = b.system, last = b.messages.at(-1).content;
+    prompts.push({ sys, last });
     let text;
     if (sys.includes('"kind":"task"|"chat"')) text = JSON.stringify(/привет/i.test(last) ? { kind: 'chat', direction: 'office', topic: 'dispatch', brief: '' }
       : /счёт|бухгалтер/i.test(last) ? { kind: 'task', direction: 'accounting', topic: 'dispatch', brief: 'сверка' }
@@ -40,8 +41,13 @@ globalThis.fetch = async (url, opt = {}) => {
     else text = last.includes('Замечания') ? 'Итог: ПОЛНЫЙ ответ\nДанные: 141 000 CNY EXW (источник: книга, 20.11.2026)\nНеопределённость: срок\nСледующий шаг: запрос поставщику\nВнешнее действие: нет' : 'Итог: черновик\nВнешнее действие: нет';
     return J({ content: [{ type: 'text', text }] });
   }
+  if (url.includes('api.openai.com/v1/models')) return J({ data: [{ id: 'gpt-5', created: 1 }] });
+  if (url.includes('api.openai.com')) { gptCalls.push(JSON.parse(opt.body).messages.at(-1).content); return J({ choices: [{ message: { content: 'Замечаний нет' } }] }); }
   if (url.includes('api.github.com') && url.includes('/commits')) return J([{ sha: 'abcdef1234567', commit: { committer: { date: '2026-12-11T05:00:00Z' }, message: 'Импорт из Google Диска 11.12: +2' } }]);
-  if (url.includes('api.github.com')) return J({ tables: { projects: [], quotes: [] }, imports: [{ file: 'chat.txt', at: '2026-12-11T04:50:00' }] });
+  if (url.includes('api.github.com')) return J({ tables: {
+    projects: [{ id: 'filters', title: 'Фильтры двигателя Cummins', status: 'КП', price_history: 'CNY 500 за комплект', source: 'xlsx', source_date: '2026-12-01' }],
+    quotes: [{ uid: 'q1', project_id: 'filters', position: 'фильтры двигателя', amount: 500, currency: 'CNY', source: 'xlsx', date: '2026-11-20' }],
+    events: [{ id: 'e1', project_id: 'filters', title: 'оплата', cost: 'USD 100' }] }, imports: [{ file: 'chat.txt', at: '2026-12-11T04:50:00' }] });
   throw new Error('unexpected request ' + url);
 };
 
@@ -56,6 +62,7 @@ await wait(300);
 
 // people and org config (owner = Telegram 1)
 await tell(msg(1, 1, '/bind vyacheslav 2'), msg(1, 1, '/bind larisa 3'), msg(1, 1, '/bind slava 4'), msg(1, 1, '/bind emilia 5'), msg(1, 1, '/setmanager slava nikita'), msg(1, 1, '/setdir equit emilia'));
+await tell(msg(1, 1, '/sync now'));
 sent.length = 0;
 await tell(msg(1, 1, '/org'));
 assert.match(to(1), /Слава \[slava\]/); assert.match(to(1), /Бухгалтерия \[accounting\] \(закрытое\)/); assert.match(to(1), /AI · руководитель PR/);
@@ -113,6 +120,26 @@ await tell(msg(5, 5, 'привет'), msg(5, 5, '/tasks'), msg(5, 5, '/branch T-
 assert.doesNotMatch(to(5), /сверка/); assert.match(to(5), /Не нашёл задачу/);
 ok('Emilia sees her branch only, not accounting');
 
+// knowledge: money refused in the general base, secret material goes to a space
+sent.length = 0;
+await tell(msg(1, 1, '/learn Фильтры Cummins стоят 500 CNY'), msg(1, 1, '/learn #prices Фильтры Cummins: закупка 480 CNY у Welcun'), msg(1, 1, '/learn Офис в Шанхае работает с 9 до 18'));
+assert.match(to(1), /Похоже на цены/); assert.match(to(1), /закрытую базу «Цены и КП»/);
+assert.equal(fs.readFileSync(path.join(dir, 'data', 'knowledge.md'), 'utf8').includes('500'), false);
+ok('/learn: amounts refused in the shared base, stored in #prices');
+
+// prices: Slava (no prices access) gets no prices in the prompt and may be cross-checked; Emilia (prices) gets them and is not sent to OpenAI
+prompts.length = 0; gptCalls.length = 0; sent.length = 0;
+await tell(msg(4, 4, 'Найди фильтры для двигателя Cummins')); await wait(800);
+const slavaWork = prompts.filter((x) => x.sys.includes('RESULT') || x.sys.includes('Формат ответа'));
+assert.ok(slavaWork.length); assert.ok(slavaWork.every((x) => !/500|480|Welcun/.test(x.sys) && x.sys.includes('Цены и КП скрыты')));
+assert.ok(gptCalls.length > 0 && gptCalls.every((c) => !/480|Welcun/.test(c)));
+prompts.length = 0; gptCalls.length = 0; sent.length = 0;
+await tell(msg(5, 5, 'Найди фильтры для двигателя Cummins, нужна цена')); await wait(800);
+const emWork = prompts.filter((x) => x.sys.includes('Формат ответа'));
+assert.ok(emWork.some((x) => /500 CNY/.test(x.sys) && /480 CNY/.test(x.sys)));
+assert.equal(gptCalls.length, 0); assert.match(to(5), /Проверка ChatGPT не делалась/);
+ok('prices: only for people with access, never sent to OpenAI; others get no prices and a normal cross-check');
+
 // passwords: never shown to the owner, one-time link to the person's own chat
 sent.length = 0;
 await tell(msg(1, 1, '/accounts'), msg(1, 1, '/resetpass larisa'), msg(2, 2, '/password'));
@@ -141,11 +168,19 @@ assert.equal((await api('GET', '/api/people', H)).code, 403);
 assert.equal((await api('POST', '/api/control', H, { action: 'agent.pause', agent: 'buyer', value: true })).code, 403);
 assert.equal((await api('POST', '/api/control', H, { action: 'task.approve', task: 'T-2001' })).code, 404);
 ok('API: own branch only, no personal chats of others, no chat ids, closed direction without numbers, owner-only actions');
+let book = (await api('GET', '/api/book', H)).json;
+assert.equal(book.prices, true); assert.equal(book.tables.quotes.length, 1);
+await tell(msg(1, 1, '/revoke vyacheslav prices'));
+book = (await api('GET', '/api/book', H)).json;
+assert.equal(book.prices, false); assert.equal(book.tables.quotes.length, 0);
+assert.equal(JSON.stringify(book).includes('CNY 500'), false); assert.equal(JSON.stringify(book).includes('USD 100'), false);
+assert.equal((await api('POST', '/api/book', H, { tables: { projects: [] } })).code, 403);
+ok('/api/book: prices and costs only with the «prices» access, upload only with it');
 const orgOwner = (await api('GET', '/api/org', { 'x-key': 'k' })).json;
 assert.equal(orgOwner.full, true); assert.equal(Object.keys(orgOwner.people).length, 6); assert.ok(orgOwner.directions.accounting.roles.length);
 ok('/api/org: employee gets only themselves, owner gets the whole scheme');
 const own = (await api('GET', '/api/state', { 'x-key': 'k' })).json;
-assert.deepEqual(own.tasks.map((t) => t.id), ['T-2001', 'T-2002']); ok('owner key sees all tasks');
+assert.deepEqual(own.tasks.map((t) => t.id), ['T-2001', 'T-2002', 'T-2003', 'T-2004']); ok('owner key sees all tasks');
 
 // sync journal
 sent.length = 0;

@@ -91,7 +91,8 @@ function resetLink(login) {
 // The owner links a Telegram account to a person with /bind login ID and opens closed spaces with /grant.
 // Closed spaces are separate Telegram groups (accounting and the like): their tasks never reach the shared
 // office group, the shared log or the city for people without that space.
-const SPACES = { accounting: 'Бухгалтерия', management: 'Руководство', hr: 'Кадры' };
+// prices = internal prices and КП of the history book (GET /api/book and the agents' book context)
+const SPACES = { accounting: 'Бухгалтерия', management: 'Руководство', hr: 'Кадры', prices: 'Цены и КП' };
 const people = load('people.json', {});
 for (const [login, name] of PEOPLE) people[login] ||= { name, tg: null, spaces: login === 'nikita' ? Object.keys(SPACES) : [] };
 if (state.owner && !Object.values(people).some((p) => p.tg === state.owner)) people.nikita.tg = state.owner;
@@ -118,6 +119,12 @@ const DEFAULT_DIRECTIONS = {
 };
 const org = load('org.json', { directions: {} });
 for (const [k, d] of Object.entries(DEFAULT_DIRECTIONS)) org.directions[k] ||= d;
+// once: prices go to the four people Nikita named on 10.12.2026 («видят всю историю с ценами»); the rest only by /grant
+org.migrations ||= {};
+if (!org.migrations.prices) {
+  for (const l of ['nikita', 'vyacheslav', 'emilia', 'larisa']) if (people[l] && !people[l].spaces.includes('prices')) people[l].spaces.push('prices');
+  org.migrations.prices = new Date().toISOString(); save('people.json', people);
+}
 save('org.json', org);
 // unnamed lead roles for the new directions: AI roles, not people; the owner names them with /hire if wanted
 const DEFAULT_ROLES = [
@@ -211,19 +218,29 @@ async function tg(bot, method, body) {
   return j.result;
 }
 
-// knowledge base: the owner teaches the bots with /learn, it is added to every prompt
+// Knowledge base (/learn). The general part (data/knowledge.md) is for non-secret material only: every agent and
+// the ChatGPT cross-check may see it, so /learn refuses text that looks like prices or amounts there. Secret
+// material goes to a space (/learn #prices …, /learn #accounting …) = data/knowledge-<space>.md, added only to
+// prompts of people who have that space, and a task that used it is never sent to OpenAI.
 const KFILE = path.join(DATA, 'knowledge.md');
-function knowledge() { try { return fs.readFileSync(KFILE, 'utf8'); } catch { return ''; } }
-function withKnowledge(system) {
-  const k = knowledge();
-  return k ? `${system}\n\nБаза знаний компании (проекты, сделки, договорённости; сверяй с человеком перед внешними действиями):\n${k.slice(-60000)}` : system;
+const kfile = (sp) => (sp ? path.join(DATA, `knowledge-${sp}.md`) : KFILE);
+function knowledge(sp) { try { return fs.readFileSync(kfile(sp), 'utf8'); } catch { return ''; } }
+const MONEY = /(\d[\d\s.,]*\d|\d)\s?(млн|тыс\.?|k)?\s?(cny|rmb|usd|eur|rub|руб|юан|долл|евро|¥|\$|€|₽)|(cny|rmb|usd|eur|rub|¥|\$|€|₽)\s?\d/i;
+// spaces whose private knowledge this person may get in a prompt
+const knowledgeSpaces = (login, space) => Object.keys(SPACES).filter((sp) => knowledge(sp) && ((space && sp === space) || (!space && login && hasSpace(login, sp))));
+function withKnowledge(system, login, space) {
+  const parts = [];
+  const g = space ? '' : knowledge(); // a closed space task gets only its own space knowledge
+  if (g) parts.push(`База знаний компании (общая, несекретная; сверяй с человеком перед внешними действиями):\n${g.slice(-40000)}`);
+  for (const sp of knowledgeSpaces(login, space)) parts.push(`Закрытая база «${SPACES[sp]}» (только для этого сотрудника, наружу не передавать):\n${knowledge(sp).slice(-20000)}`);
+  return parts.length ? `${system}\n\n${parts.join('\n\n')}` : system;
 }
 
-async function claude(system, messages, { knowledge: useKnowledge = true, max = 900 } = {}) {
+async function claude(system, messages, { knowledge: useKnowledge = true, max = 900, login = null, space = null } = {}) {
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': apiKey(), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: MODEL, max_tokens: max, system: useKnowledge ? withKnowledge(system) : system, messages })
+    body: JSON.stringify({ model: MODEL, max_tokens: max, system: useKnowledge ? withKnowledge(system, login, space) : system, messages })
   });
   const j = await res.json();
   if (j.error) throw new Error(j.error.message);
@@ -321,8 +338,10 @@ const RESULT_RULES = `Формат ответа, заголовки строго
 Внешнее действие: «нет» или «да — …» (письмо, сообщение клиенту или поставщику, КП, договор, закупка, оплата). Такие действия ты только готовишь как черновик: отправляет, подписывает и платит человек.`;
 
 // the parts of the history book that match the task, with their sources and dates, so the agent can cite them
-function bookContext(text, space) {
+// prices are added only for a requester with the «prices» space; the result says whether private prices went in
+function bookContext(text, space, login) {
   if (space) return ''; // closed spaces do not mix in the shared book
+  const withPrices = !!login && hasSpace(login, 'prices');
   const b = load('projects-book.json', null);
   if (!b?.tables) return '';
   const words = (String(text).toLowerCase().match(/[\p{L}\d-]{4,}/gu) || []).filter((w) => !/^(нужно|надо|можно|пожалуйста|сделай|подготовь|какой|какая|какие|сколько|когда|который)$/.test(w));
@@ -330,10 +349,11 @@ function bookContext(text, space) {
   const found = (b.tables.projects || []).map((p) => [hit(`${p.id} ${p.title} ${p.summary} ${p.participants} ${p.direction} ${p.region}`), p]).filter(([n]) => n > 0).sort((a, z) => z[0] - a[0]).slice(0, 5).map(([, p]) => p);
   if (!found.length) return '';
   const ids = new Set(found.map((p) => p.id));
-  const quotes = (b.tables.quotes || []).filter((q) => ids.has(q.project_id)).slice(0, 25);
+  const quotes = withPrices ? (b.tables.quotes || []).filter((q) => ids.has(q.project_id)).slice(0, 25) : [];
   const cut = (s, n = 160) => String(s ?? '').slice(0, n);
   return `\n\nКнига истории (сервер, срез ${b.snapshot_date || '?'}), найдено по задаче:\n`
     + found.map((p) => `• ${cut(p.title, 80)} [${p.id}]: ${cut(p.status)}; дальше: ${cut(p.next_action)} (источник: ${cut(p.source, 80) || '?'}, ${p.source_date || p.imported_at || 'дата ?'})`).join('\n')
+    + (withPrices ? '' : '\nЦены и КП скрыты: у сотрудника нет доступа к ценам. Цен не называй, предложи запросить их у руководителя.')
     + (quotes.length ? '\nЦены и КП:\n' + quotes.map((q) => `• ${q.project_id}: ${cut(q.position || q.kind, 100)}: ${q.amount ?? '?'} ${q.currency || ''}${q.unit ? '/' + q.unit : ''}; ${cut(q.supplier, 60)}; ${cut(q.status, 60)} (источник: ${cut(q.source, 80) || '?'}, дата ${q.date || q.imported_at || '?'})`).join('\n') : '');
 }
 
@@ -376,7 +396,7 @@ async function intake({ text, login, who, uid, where, hintTopic, space }) {
     h.push({ role: 'user', content: text });
     while (h.length > 20) h.shift();
     let answer;
-    try { answer = await claude(login ? assistantPrompt(login) : persona(agentById(where.bot)), h); } catch (e) { answer = `Не получилось ответить: ${e.message}`; }
+    try { answer = await claude(login ? assistantPrompt(login) : persona(agentById(where.bot)), h, { login }); } catch (e) { answer = `Не получилось ответить: ${e.message}`; }
     h.push({ role: 'assistant', content: answer }); save('history.json', history);
     addLog(where.bot, 'dm', who, text, null, null, login || `chat:${where.chat}`); // personal: only this person sees it
     return send(where.bot, where.chat, answer, where.thread);
@@ -420,17 +440,21 @@ async function work(t) {
   t.agent = agent.id; t.lead = lead.id; t.direction = dirKey;
   t.chain = [t.requester ? `ассистент ${pname(t.requester)}` : t.from, `${dir.name}: ${sig(lead)}`, ...(agent.id !== lead.id ? [sig(agent)] : [])];
   setStatus(t, 'work', sig(agent));
-  const system = `${persona(agent)}\n\n${RESULT_RULES}${bookContext(t.text, t.space)}`;
+  const book = bookContext(t.text, t.space, t.requester);
+  const system = `${persona(agent)}\n\n${RESULT_RULES}${book}`;
+  // private material in the prompt (closed space, internal prices, private knowledge) keeps the task away from OpenAI
+  t.private = !!(t.space || /\nЦены и КП:\n/.test(book) || knowledgeSpaces(t.requester, t.space).length);
+  const kopt = { knowledge: true, login: t.requester, space: t.space };
   const ask = `Задача ${t.id} от ${t.from}: ${t.text}\nОт руководителя направления: ${t.brief || ''}`;
-  let res = await claude(system, [{ role: 'user', content: ask }], { knowledge: !t.space, max: 1500 });
+  let res = await claude(system, [{ role: 'user', content: ask }], { ...kopt, max: 1500 });
   // the direction lead checks the format and the sources before anything reaches a person
   const review = await claude(`${COMMON}\nТы ${sig(lead)}, руководитель направления «${dir.name}», и проверяешь ответ исполнителя. Если нет разделов (Итог, Данные с источниками и датами, Неопределённость, Следующий шаг, Внешнее действие), цены без валюты или Incoterms, данные без источника выданы как факт или ответ не по задаче, перечисли замечания (до 5 пунктов). Если всё в порядке, ответь одним словом «Принято».`,
     [{ role: 'user', content: `Задача: ${t.text}\n\nОтвет:\n${res}` }], { knowledge: false, max: 400 }).catch(() => 'Принято');
   if (!/^принято/i.test(review.trim())) {
     setStatus(t, 'work', `${sig(lead)}: вернул на доработку`);
-    res = await claude(system, [{ role: 'user', content: `${ask}\n\nТвой ответ:\n${res}\n\nЗамечания руководителя направления:\n${review}\n\nПерепиши ответ целиком по формату.` }], { knowledge: !t.space, max: 1500 }).catch(() => res);
+    res = await claude(system, [{ role: 'user', content: `${ask}\n\nТвой ответ:\n${res}\n\nЗамечания руководителя направления:\n${review}\n\nПерепиши ответ целиком по формату.` }], { ...kopt, max: 1500 }).catch(() => res);
   }
-  const second = t.space ? '' : await crossCheck(t.text, res); // closed spaces never go to OpenAI
+  const second = t.private ? (gptKey() && state.crosscheck !== false ? '\n\n— Проверка ChatGPT не делалась: в задаче закрытые данные (цены, бухгалтерия или закрытая база знаний).' : '') : await crossCheck(t.text, res);
   t.external = /Внешнее действие:\s*\**\s*да/i.test(res);
   const summary = (res.match(/Итог:\s*([^\n]+)/i)?.[1] || res.split('\n')[0]).slice(0, 300);
   t.result = { text: res.slice(0, 8000), summary, at: new Date().toISOString(), agent: agent.id, lead: lead.id, check: second.replace(/^\n\n— /, '') || null, reviewed: /^принято/i.test(review.trim()) ? 'с первого раза' : 'после замечаний' };
@@ -619,13 +643,24 @@ async function handle(botKey, bot, msg) {
     return send(botKey, chatId, `${accounts[l].name}: старые входы закрыты, одноразовая ссылка отправлена ${to === chatId ? 'вам в личку' : `${accounts[l].name} в личку (вам ссылка не показывается)`}.`);
   }
   if (text.startsWith('/learn') && uid === state.owner) {
-    const add = text.replace(/^\/learn(@\w+)?\s*/, '').trim();
-    if (!add) return tg(bot, 'sendMessage', { chat_id: chatId, text: 'Пришлите /learn и текст: проекты, сделки, правила. Можно частями, каждое сообщение добавится в базу знаний всех ботов. /knowledge — посмотреть объём, /forget — очистить.' });
-    fs.appendFileSync(KFILE, `\n${add}\n`);
-    return tg(bot, 'sendMessage', { chat_id: chatId, text: `Запомнил. В базе знаний ${knowledge().length} символов, её видят все три бота.` });
+    let add = text.replace(/^\/learn(@\w+)?\s*/, '').trim();
+    const sp = (add.match(/^#(\w+)/) || [])[1];
+    if (sp && !SPACES[sp]) return send(botKey, chatId, `Нет такого пространства. Есть: ${Object.keys(SPACES).map((k) => '#' + k).join(', ')}`);
+    if (sp) add = add.replace(/^#\w+\s*/, '');
+    if (!add) return send(botKey, chatId, `/learn текст — в общую базу (только несекретное: её видят все агенты и проверка ChatGPT).\n/learn #prices текст — цены и КП, видят только люди с доступом к ценам.\n/learn #accounting текст — бухгалтерия.\nПространства: ${Object.keys(SPACES).map((k) => '#' + k).join(', ')}\n/knowledge — что в базах, /forget или /forget #пространство — очистить.`);
+    if (!sp && MONEY.test(add)) return send(botKey, chatId, 'Похоже на цены или суммы. В общую базу такое не кладу: её видят все агенты и ChatGPT. Если это внутренние цены: /learn #prices текст. Если сумма не секретная, напишите её без валюты.');
+    fs.appendFileSync(kfile(sp), `\n${add}\n`);
+    audit('Telegram', 'knowledge.add', sp || 'general', `${add.length} символов`);
+    return send(botKey, chatId, sp ? `Записал в закрытую базу «${SPACES[sp]}» (${knowledge(sp).length} символов). Её видят только агенты, работающие для людей с этим доступом. В ChatGPT такие задачи не уходят.` : `Записал в общую базу (${knowledge().length} символов). Её видят все агенты и проверка ChatGPT.`);
   }
-  if (text === '/knowledge' && uid === state.owner) return tg(bot, 'sendMessage', { chat_id: chatId, text: `В базе знаний ${knowledge().length} символов.\n\n${knowledge().slice(0, 1500) || '(пусто)'}` });
-  if (text === '/forget' && uid === state.owner) { fs.writeFileSync(KFILE, ''); return tg(bot, 'sendMessage', { chat_id: chatId, text: 'База знаний очищена.' }); }
+  if (text === '/knowledge' && uid === state.owner) return send(botKey, chatId, `Общая база: ${knowledge().length} символов.\n${Object.keys(SPACES).map((sp) => `#${sp}: ${knowledge(sp).length} символов`).join('\n')}\n\nНачало общей базы:\n${knowledge().slice(0, 1500) || '(пусто)'}${MONEY.test(knowledge()) ? '\n\nВнимание: в общей базе есть суммы с валютой. Если это внутренние цены, перенесите их: /forget и /learn #prices.' : ''}`);
+  if (text.startsWith('/forget') && uid === state.owner) {
+    const sp = (text.match(/#(\w+)/) || [])[1];
+    if (sp && !SPACES[sp]) return send(botKey, chatId, 'Нет такого пространства.');
+    fs.writeFileSync(kfile(sp), '');
+    audit('Telegram', 'knowledge.forget', sp || 'general', 'очищено');
+    return send(botKey, chatId, sp ? `Закрытая база «${SPACES[sp]}» очищена.` : 'Общая база знаний очищена.');
+  }
   if (text.startsWith('/allow') && uid === state.owner) {
     const id = Number(text.split(/\s+/)[1]);
     if (id) { state.allowed.push(id); save('state.json', state); }
@@ -962,9 +997,9 @@ http.createServer(async (req, res) => {
     h.push({ role: 'user', content: text });
     while (h.length > 20) h.shift();
     let answer;
-    try { answer = await claude(persona(agent), h); } catch (e) { answer = `Ошибка: ${e.message}`; }
+    try { answer = await claude(persona(agent), h, { login }); } catch (e) { answer = `Ошибка: ${e.message}`; }
     h.push({ role: 'assistant', content: answer }); save('history.json', history);
-    answer += await crossCheck(text, answer);
+    if (!knowledgeSpaces(login, null).length) answer += await crossCheck(text, answer);
     addLog(botKey, 'cabinet', sig(agent), answer, task.id, agent.id);
     task.result = { text: answer.slice(0, 8000), summary: answer.split('\n')[0].slice(0, 300), at: new Date().toISOString(), agent: agent.id };
     setStatus(task, 'review', sig(agent));
@@ -994,8 +1029,21 @@ http.createServer(async (req, res) => {
   }
   // Project history book (prices, КП versions, events, tasks). Lives only on this server, behind the key.
   // Upload is append-only: a record with a known id is never overwritten, so КП versions are kept.
-  if (req.url.startsWith('/api/book') && req.method === 'GET') { const b = load('projects-book.json', null); return b ? json({ ...b, meta: load('projects-meta.json', {}) }) : json({ error: 'история ещё не загружена' }, 404); }
+  // prices and КП only for people with the «prices» space (and the owner's key); others get projects and events without money
+  if (req.url.startsWith('/api/book') && req.method === 'GET') {
+    const b = load('projects-book.json', null);
+    if (!b) return json({ error: 'история ещё не загружена' }, 404);
+    if (hasSpace(who, 'prices')) return json({ ...b, meta: load('projects-meta.json', {}), prices: true });
+    const strip = (r, keys) => Object.fromEntries(Object.entries(r).filter(([k]) => !keys.includes(k)));
+    const tables = { ...b.tables,
+      quotes: [],
+      projects: (b.tables.projects || []).map((p) => strip(p, ['price_history'])),
+      events: (b.tables.events || []).map((e) => strip(e, ['cost'])) };
+    const extras = b.extras ? { seed: b.extras.seed ? { ...b.extras.seed, projects: (b.extras.seed.projects || []).map((p) => strip(p, ['price', 'prices', 'price_history', 'quotes', 'amount'])) } : undefined } : undefined;
+    return json({ ...b, tables, extras, meta: load('projects-meta.json', {}), prices: false });
+  }
   if (req.url.startsWith('/api/book') && req.method === 'POST') {
+    if (!hasSpace(who, 'prices')) return json({ error: 'загружать книгу с ценами могут только люди с доступом к ценам' }, 403);
     const up = await body(req, 8e6);
     if (!up.tables) return json({ error: 'нужен файл истории (tables)' }, 400);
     const added = mergeBook(up, 'cabinet');
