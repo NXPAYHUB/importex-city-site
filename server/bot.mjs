@@ -50,6 +50,21 @@ function audit(actor, action, target, result) {
   while (control.audit.length > 1000) control.audit.shift();
   save('control.json', control);
 }
+// People's accounts: login + password (scrypt). A new account gets a one-time password that the owner
+// reads with /accounts in the office bot; the first login must replace it with the person's own password.
+const PEOPLE = [['nikita', 'Никита'], ['vyacheslav', 'Вячеслав'], ['larisa', 'Лариса'], ['emilia', 'Эмилия'], ['slava', 'Слава'], ['vitya', 'Витя']];
+const accounts = load('accounts.json', {});
+const sessions = load('sessions.json', {});
+const tempPass = () => Array.from(crypto.randomBytes(10), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
+const hashPass = (pw, salt) => crypto.scryptSync(String(pw), salt, 32).toString('hex');
+function setPass(login, pw, temp) { const salt = crypto.randomBytes(12).toString('hex'); Object.assign(accounts[login], { salt, hash: hashPass(pw, salt), mustChange: !!temp, temp: temp ? pw : undefined, changedAt: temp ? undefined : new Date().toISOString() }); save('accounts.json', accounts); }
+for (const [login, name] of PEOPLE) if (!accounts[login]) { accounts[login] = { name }; setPass(login, tempPass(), true); }
+const tries = new Map();
+function session(req) {
+  const s = sessions[req.headers['x-token']];
+  if (!s || s.exp < Date.now() || !accounts[s.login]) return null;
+  return { login: s.login, name: accounts[s.login].name, mustChange: !!accounts[s.login].mustChange };
+}
 const today = () => new Date().toDateString();
 const busyToday = (id) => tasks.filter((t) => t.agent === id && new Date(t.created).toDateString() === today()).length;
 const available = (a) => { const c = control.agents[a.id] || {}; return !c.paused && !(c.limit > 0 && busyToday(a.id) >= c.limit); };
@@ -211,6 +226,18 @@ async function handle(botKey, bot, msg) {
     const api = process.env.PUBLIC_URL || '';
     return tg(bot, 'sendMessage', { chat_id: chatId, text: api ? `Ваш личный кабинет AI-города (никому не пересылайте):\nhttps://nxpayhub.github.io/importex-city-site/?api=${encodeURIComponent(api)}&k=${state.cabinetKey}` : 'Кабинет ещё не настроен на сервере: выполните команду обновления.' });
   }
+  if (text === '/accounts' && uid === state.owner) {
+    const lines = Object.entries(accounts).map(([l, a]) => `${a.name}: логин ${l}${a.mustChange ? `, временный пароль ${a.temp}` : ', пароль уже свой'}`);
+    return tg(bot, 'sendMessage', { chat_id: chatId, text: `Входы в город (${process.env.SITE_URL || 'https://nxpayhub.github.io/importex-city-site/'}). Временный пароль действует до первого входа, потом человек ставит свой.\n\n${lines.join('\n')}\n\nСбросить пароль: /resetpass логин` });
+  }
+  if (text.startsWith('/resetpass') && uid === state.owner) {
+    const l = (text.split(/\s+/)[1] || '').toLowerCase();
+    if (!accounts[l]) return tg(bot, 'sendMessage', { chat_id: chatId, text: `Нет такого логина. Логины: ${Object.keys(accounts).join(', ')}` });
+    const pw = tempPass(); setPass(l, pw, true);
+    for (const [k, v] of Object.entries(sessions)) if (v.login === l) delete sessions[k];
+    save('sessions.json', sessions);
+    return tg(bot, 'sendMessage', { chat_id: chatId, text: `${accounts[l].name}: новый временный пароль ${pw}` });
+  }
   if (text.startsWith('/learn') && uid === state.owner) {
     const add = text.replace(/^\/learn(@\w+)?\s*/, '').trim();
     if (!add) return tg(bot, 'sendMessage', { chat_id: chatId, text: 'Пришлите /learn и текст: проекты, сделки, правила. Можно частями, каждое сообщение добавится в базу знаний всех ботов. /knowledge — посмотреть объём, /forget — очистить.' });
@@ -289,11 +316,52 @@ setInterval(async () => {
 function body(req, max = 2e4) { return new Promise((ok) => { let d = ''; req.on('data', (c) => { d += c; if (d.length > max) req.destroy(); }); req.on('end', () => { try { ok(JSON.parse(d || '{}')); } catch { ok({}); } }); }); }
 http.createServer(async (req, res) => {
   res.setHeader('access-control-allow-origin', '*');
-  res.setHeader('access-control-allow-headers', 'content-type, x-key');
+  res.setHeader('access-control-allow-headers', 'content-type, x-key, x-token');
   if (req.method === 'OPTIONS') return res.end();
   const json = (o, code = 200) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(o)); };
   if (!req.url.startsWith('/api/')) return res.end('Importex AI office');
-  if (!state.cabinetKey || req.headers['x-key'] !== state.cabinetKey) return json({ error: 'нет доступа' }, 401);
+  if (req.url.startsWith('/api/login') && req.method === 'POST') {
+    const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress, now = Date.now();
+    const tr = (tries.get(ip) || []).filter((t) => now - t < 15 * 60e3);
+    if (tr.length >= 10) return json({ error: 'Слишком много попыток. Подождите 15 минут.' }, 429);
+    const { login, password } = await body(req);
+    const a = accounts[String(login || '').trim().toLowerCase()];
+    if (!a || hashPass(password || '', a.salt) !== a.hash) { tr.push(now); tries.set(ip, tr); return json({ error: 'Неверный логин или пароль' }, 401); }
+    const token = crypto.randomBytes(24).toString('base64url');
+    sessions[token] = { login: String(login).trim().toLowerCase(), exp: now + 30 * 864e5 };
+    for (const [k, v] of Object.entries(sessions)) if (v.exp < now) delete sessions[k];
+    save('sessions.json', sessions);
+    audit(a.name, 'login', '-', 'вход');
+    return json({ token, name: a.name, mustChange: !!a.mustChange });
+  }
+  const me = session(req);
+  const owner = state.cabinetKey && req.headers['x-key'] === state.cabinetKey;
+  if (!owner && !me) return json({ error: 'нет доступа' }, 401);
+  const actor = me ? me.name : 'Кабинет';
+  if (req.url.split('?')[0] === '/api/me') return json(me || { login: 'owner', name: 'Владелец', mustChange: false });
+  if (req.url.startsWith('/api/password') && req.method === 'POST' && me) {
+    const { password } = await body(req);
+    if (String(password || '').length < 8) return json({ error: 'Пароль должен быть не короче 8 символов' }, 400);
+    if (accounts[me.login].temp === password) return json({ error: 'Придумайте новый пароль, не временный' }, 400);
+    setPass(me.login, password, false);
+    audit(me.name, 'password', '-', 'пароль изменён');
+    return json({ ok: true });
+  }
+  if (req.url.startsWith('/api/logout') && me) { delete sessions[req.headers['x-token']]; save('sessions.json', sessions); return json({ ok: true }); }
+  if (me?.mustChange) return json({ error: 'Сначала смените временный пароль' }, 403);
+  // urgency and delivery time per project, set from the register
+  if (req.url.startsWith('/api/meta') && req.method === 'POST') {
+    const { id, urgency, delivery } = await body(req);
+    if (!id) return json({ error: 'нет проекта' }, 400);
+    const meta = load('projects-meta.json', {});
+    const m = (meta[id] ||= {});
+    if (urgency !== undefined) m.urgency = ['very', 'urgent', 'normal', ''].includes(urgency) ? urgency : '';
+    if (delivery !== undefined) m.delivery = String(delivery).slice(0, 120);
+    m.by = actor; m.at = new Date().toISOString();
+    save('projects-meta.json', meta);
+    audit(actor, 'project.meta', id, JSON.stringify({ urgency: m.urgency, delivery: m.delivery }));
+    return json({ ok: true, meta: m });
+  }
   if (req.url.startsWith('/api/state')) {
     return json({
       tasks: tasks.slice(-150),
@@ -339,12 +407,12 @@ http.createServer(async (req, res) => {
     else return json({ error: 'неверное действие или нет такой задачи/агента' }, 400);
     if (t) save('tasks.json', tasks);
     save('control.json', control);
-    audit('Кабинет', b.action, t?.id || a?.id, result);
+    audit(actor, b.action, t?.id || a?.id, result);
     return json({ ok: true, result });
   }
   // Project history book (prices, КП versions, events, tasks). Lives only on this server, behind the key.
   // Upload is append-only: a record with a known id is never overwritten, so КП versions are kept.
-  if (req.url.startsWith('/api/book') && req.method === 'GET') return json(load('projects-book.json', null) || { error: 'история ещё не загружена' }, load('projects-book.json', null) ? 200 : 404);
+  if (req.url.startsWith('/api/book') && req.method === 'GET') { const b = load('projects-book.json', null); return b ? json({ ...b, meta: load('projects-meta.json', {}) }) : json({ error: 'история ещё не загружена' }, 404); }
   if (req.url.startsWith('/api/book') && req.method === 'POST') {
     const up = await body(req, 8e6);
     if (!up.tables) return json({ error: 'нужен файл истории (tables)' }, 400);
@@ -360,7 +428,7 @@ http.createServer(async (req, res) => {
     book.snapshot_date = up.snapshot_date || book.snapshot_date;
     if (up.extras) book.extras = up.extras; // vessel specs and RFQ comparison: a snapshot, replaced as a whole
     save('projects-book.json', book);
-    audit('Кабинет', 'book.upload', '-', JSON.stringify(added));
+    audit(actor, 'book.upload', '-', JSON.stringify(added));
     return json({ ok: true, added });
   }
   // A generated document goes to the owner's own Telegram chat only (office bot). The owner forwards it.
@@ -373,7 +441,7 @@ http.createServer(async (req, res) => {
     fd.append('caption', String(d.caption || '').slice(0, 900));
     fd.append('document', new Blob([Buffer.from(d.b64, 'base64')]), String(d.name).replace(/[\\/]/g, '_').slice(0, 120));
     const r = await fetch(`https://api.telegram.org/bot${BOTS.office.token}/sendDocument`, { method: 'POST', body: fd }).then((x) => x.json()).catch((e) => ({ ok: false, description: e.message }));
-    audit('Кабинет', 'doc.telegram', '-', `${d.name}: ${r.ok ? 'отправлено владельцу' : r.description}`);
+    audit(actor, 'doc.telegram', '-', `${d.name}: ${r.ok ? 'отправлено владельцу' : r.description}`);
     return r.ok ? json({ ok: true }) : json({ error: r.description || 'Telegram не принял файл' }, 502);
   }
   json({ error: 'нет такого метода' }, 404);
