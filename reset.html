@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>IMPORTEX CITY · новый пароль</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0d1520; color: #e8eef5; font: 16px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; }
+  form { width: min(360px, 90vw); background: #152233; padding: 28px; border-radius: 14px; box-shadow: 0 10px 40px #0008; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  p { color: #9fb1c4; font-size: 14px; margin: 0 0 18px; }
+  label { display: block; font-size: 13px; color: #9fb1c4; margin: 12px 0 4px; }
+  input { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 8px; border: 1px solid #2c4058; background: #0d1520; color: inherit; font: inherit; }
+  button { width: 100%; margin-top: 18px; padding: 11px; border: 0; border-radius: 8px; background: #d9a441; color: #111; font: 600 15px system-ui, sans-serif; cursor: pointer; }
+  button:disabled { opacity: .6; }
+  #msg { margin-top: 14px; font-size: 14px; min-height: 1.4em; }
+  .ok { color: #7fd18b; } .err { color: #ff8f8f; }
+</style>
+</head>
+<body>
+<form id="f" autocomplete="off">
+  <h1>Новый пароль к городу</h1>
+  <p>Ссылка одноразовая и действует 30 минут. Пароль не короче 8 символов.</p>
+  <label for="p1">Новый пароль</label>
+  <input id="p1" type="password" autocomplete="new-password" minlength="8" required>
+  <label for="p2">Ещё раз</label>
+  <input id="p2" type="password" autocomplete="new-password" minlength="8" required>
+  <button id="b">Сохранить</button>
+  <div id="msg"></div>
+</form>
+<script>
+  // The one-time token is in the address after #, which browsers never send to any server.
+  // It is removed from the address bar at once, so it does not stay in history.
+  const token = location.hash.slice(1);
+  history.replaceState(null, '', location.pathname + location.search);
+  const api = new URLSearchParams(location.search).get('api') || 'https://152-42-180-49.sslip.io';
+  const msg = document.getElementById('msg');
+  const say = (t, ok) => { msg.textContent = t; msg.className = ok ? 'ok' : 'err'; };
+  if (!token) say('В ссылке нет кода. Получите новую ссылку: /password в личке боту @importex_office_bot.');
+  document.getElementById('f').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const p1 = document.getElementById('p1').value, p2 = document.getElementById('p2').value;
+    if (p1 !== p2) return say('Пароли не совпадают.');
+    if (p1.length < 8) return say('Пароль должен быть не короче 8 символов.');
+    const b = document.getElementById('b'); b.disabled = true;
+    try {
+      const r = await fetch(api.replace(/\/$/, '') + '/api/reset', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, password: p1 }) });
+      const j = await r.json();
+      if (!r.ok) { b.disabled = false; return say(j.error || 'Не получилось.'); }
+      say(`Готово. Логин: ${j.login}. Теперь войдите в город со своим паролем.`, true);
+      setTimeout(() => { location.href = './'; }, 2500);
+    } catch { b.disabled = false; say('Сервер не отвечает. Попробуйте позже.'); }
+  });
+</script>
+</body>
+</html>
