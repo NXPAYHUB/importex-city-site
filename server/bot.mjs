@@ -105,13 +105,21 @@ const personByTg = (uid) => Object.entries(people).find(([, p]) => p.tg === uid)
 // manager receives its reports and digests (null = the owner). Only facts from the brief are filled in;
 // everything else stays null until the owner sets it with /setmanager and /setdir.
 const ROOT = 'nikita'; // the owner (/start in the office bot), sees every branch
-const PEOPLE_FACTS = { nikita: 'владелец, Китай и управление', vyacheslav: 'Россия, «Альянс»', larisa: 'главный бухгалтер', emilia: 'поиск поставщиков', slava: 'сотрудник в Китае', vitya: 'сотрудник в Китае' };
-for (const [l, p] of Object.entries(people)) { if (!('manager' in p)) p.manager = null; p.note ||= PEOPLE_FACTS[l] || ''; }
+// facts confirmed by Nikita (11.12.2026): Vyacheslav runs supply on the Russian side (intake of requests, coordination);
+// Emilia works under him in China (supplier search, purchasing of spare parts and details, requests)
+const PEOPLE_FACTS = { nikita: 'владелец, Китай и управление', vyacheslav: 'главный по снабжению со стороны России («Альянс»): приём заявок и координация', larisa: 'главный бухгалтер', emilia: 'снабжение в Китае: поиск поставщиков, закупка запчастей и деталей, заявки', slava: 'сотрудник в Китае', vitya: 'сотрудник в Китае' };
+const OLD_FACTS = { vyacheslav: 'Россия, «Альянс»', emilia: 'поиск поставщиков' };
+const PEOPLE_MANAGERS = { emilia: 'vyacheslav' };
+for (const [l, p] of Object.entries(people)) {
+  if (!('manager' in p)) p.manager = PEOPLE_MANAGERS[l] || null;
+  if (!p.note || p.note === OLD_FACTS[l]) p.note = PEOPLE_FACTS[l] || '';
+}
 save('people.json', people);
 const DEFAULT_DIRECTIONS = {
   office: { name: 'Офис и диспетчерская', manager: ROOT, bot: 'office' },
   ships: { name: 'Суда, верфи, буксировка, двигатели', manager: null, bot: 'ships' },
-  equit: { name: 'Снабжение ЭКВИТ (запчасти, закупки)', manager: null, bot: 'equit' },
+  // staff: people who work in the direction (see its tasks, get its summaries) without running it
+  equit: { name: 'Снабжение ЭКВИТ (запчасти, закупки)', manager: 'vyacheslav', staff: ['emilia'], bot: 'equit' },
   pr: { name: 'PR и коммуникации', manager: null, bot: 'office' },
   crm: { name: 'CRM и продажи', manager: null, bot: 'office' },
   accounting: { name: 'Бухгалтерия', manager: 'larisa', bot: 'office', space: 'accounting' },
@@ -121,6 +129,14 @@ const org = load('org.json', { directions: {} });
 for (const [k, d] of Object.entries(DEFAULT_DIRECTIONS)) org.directions[k] ||= d;
 // once: prices go to the four people Nikita named on 10.12.2026 («видят всю историю с ценами»); the rest only by /grant
 org.migrations ||= {};
+// once: supply structure confirmed by Nikita on 11.12.2026; only fills places that are still empty
+if (!org.migrations.supply) {
+  const eq = org.directions.equit;
+  if (eq && !eq.manager) eq.manager = 'vyacheslav';
+  if (eq && !eq.staff) eq.staff = ['emilia'];
+  if (people.emilia && !people.emilia.manager) people.emilia.manager = 'vyacheslav';
+  org.migrations.supply = new Date().toISOString(); save('people.json', people);
+}
 if (!org.migrations.prices) {
   for (const l of ['nikita', 'vyacheslav', 'emilia', 'larisa']) if (people[l] && !people[l].spaces.includes('prices')) people[l].spaces.push('prices');
   org.migrations.prices = new Date().toISOString(); save('people.json', people);
@@ -138,6 +154,7 @@ for (const a of roster) a.direction ||= a.dept;
 save('agents.json', roster);
 const DIRS = () => org.directions;
 const dirManager = (dir) => DIRS()[dir]?.manager || ROOT;
+const dirStaff = (dir) => (DIRS()[dir]?.staff || []).filter((l) => people[l]);
 const pname = (l) => people[l]?.name || l;
 // the human managers above a person, nearest first
 function chainUp(login) {
@@ -161,7 +178,7 @@ function canView(login, t) {
   if (t.requester === login || t.owner === login) return true;
   if (t.requester && chainUp(t.requester).includes(login)) return true;
   const m = dirManager(t.direction);
-  return m === login || chainUp(m).includes(login);
+  return m === login || chainUp(m).includes(login) || dirStaff(t.direction).includes(login);
 }
 // log lines: a personal-assistant chat is seen only by its person; task lines follow the task
 const canViewLog = (login, e, byId) => (e.private ? e.private === login : e.task && byId.has(e.task) ? canView(login, byId.get(e.task)) : e.where !== 'closed');
@@ -477,6 +494,7 @@ async function work(t) {
   if (t.owner && t.owner !== t.requester) await notify(t.owner, report);
   const line = `${t.id} · ${dir.name} · ${STATUS[t.status]}\nОт: ${t.from}. Исполнитель: ${sig(agent)}.\nИтог: ${summary}\nПодробно: /branch ${t.id}`;
   await notify(dirManager(dirKey), line);
+  for (const l of dirStaff(dirKey)) await notify(l, line);
   if (t.requester && people[t.requester]?.manager) await notify(people[t.requester].manager, line);
   if (t.external) await notify(ROOT, `${t.id} ждёт подтверждения (внешнее действие): ${t.title}\nПодробно: /branch ${t.id}`);
 }
@@ -508,7 +526,7 @@ function scope(viewer) {
   if (viewer === 'owner' || viewer === ROOT) return { full: true, team: new Set(Object.keys(people)), people: new Set(Object.keys(people)), dirs: new Set(Object.keys(DIRS())) };
   if (!people[viewer]) return { full: false, team: new Set(), people: new Set(), dirs: new Set() };
   const team = new Set([viewer, ...subordinates(viewer)]);
-  const dirs = new Set(Object.keys(DIRS()).filter((d) => team.has(dirManager(d))));
+  const dirs = new Set(Object.keys(DIRS()).filter((d) => team.has(dirManager(d)) || dirStaff(d).includes(viewer)));
   for (const t of tasks) if (t.v === 2 && DIRS()[t.direction] && canView(viewer, t)) dirs.add(t.direction);
   for (const d of [...dirs]) if (DIRS()[d].space && !hasSpace(viewer, DIRS()[d].space)) dirs.delete(d);
   return { full: false, team, people: new Set([...team, ...chainUp(viewer)]), dirs };
@@ -521,6 +539,8 @@ function orgTree(viewer) {
   const direction = (k, ind) => {
     const d = DIRS()[k]; shown.add(k);
     out.push(`${ind}▸ ${d.name} [${k}]${d.space ? ' (закрытое)' : ''}${d.manager ? '' : ' · руководитель не задан, пока владелец'} · открыто ${open((t) => t.direction === k)}`);
+    if (dirStaff(k).length) out.push(`${ind}   сотрудники: ${dirStaff(k).map(pname).join(', ')}`);
+    if (roster.some((x) => x.direction === k)) out.push(`${ind}   внутренние исполнители (AI-роли, не люди):`);
     for (const a of roster.filter((x) => x.direction === k)) out.push(`${ind}   ${a.lead ? '★' : '·'} ${sig(a)} [${a.id}] · ${open((t) => t.agent === a.id)}`);
   };
   const person = (l, ind, seen) => {
@@ -541,7 +561,7 @@ function orgTree(viewer) {
     out.push(up.length ? `Ваши руководители: ${up.map(pname).join(' → ')}` : 'Руководитель не задан (назначает владелец).', '');
     person(viewer, '', seen);
     const other = [...sc.dirs].filter((k) => !shown.has(k));
-    if (other.length) { out.push('\nНаправления, где есть ваши задачи:'); for (const k of other) { out.push(`   руководитель: ${pname(dirManager(k))}`); direction(k, '   '); } }
+    if (other.length) { out.push('\nНаправления, где вы работаете или есть ваши задачи:'); for (const k of other) { out.push(`   руководитель: ${pname(dirManager(k))}`); direction(k, '   '); } }
   }
   return `Оргструктура${sc.full ? '' : ' (ваша ветка)'}: человек → личный ассистент → направления → AI-роли (★ ведущая роль). Цифры: открытые задачи, которые вам видны.\n\n${out.join('\n')}\n\nВетка и отчёты: /branch логин | направление | id | T-…\nСводка по вашей ветке: /summary`;
 }
@@ -735,6 +755,16 @@ async function handle(botKey, bot, msg) {
       }
     }
     audit('Telegram', `org.${cmd}`, key, v || 'не задан');
+    return send(botKey, chatId, `Готово.\n\n${orgTree(viewer)}`);
+  }
+  if (/^\/setstaff\b/.test(text) && isOwner) {
+    const [, key, val] = text.split(/\s+/);
+    if (!DIRS()[key]) return send(botKey, chatId, `Формат: /setstaff направление логин,логин (или -). Направления: ${Object.keys(DIRS()).join(', ')}`);
+    const list = !val || val === '-' ? [] : val.toLowerCase().split(',').filter(Boolean);
+    const bad = list.filter((l) => !people[l]);
+    if (bad.length) return send(botKey, chatId, `Нет таких логинов: ${bad.join(', ')}. Логины: ${Object.keys(people).join(', ')}`);
+    DIRS()[key].staff = list; save('org.json', org);
+    audit('Telegram', 'org.setstaff', key, list.join(',') || 'нет');
     return send(botKey, chatId, `Готово.\n\n${orgTree(viewer)}`);
   }
   if (text === '/org') return send(botKey, chatId, orgTree(viewer));
@@ -978,7 +1008,7 @@ http.createServer(async (req, res) => {
       })),
       directions: Object.fromEntries([...sc.dirs].map((k) => {
         const d = DIRS()[k], m = dirManager(k);
-        return [k, { name: d.name, manager: sc.people.has(m) ? m : null, managerName: pname(m), managerSet: !!d.manager, closed: !!d.space, open: open((t) => t.direction === k),
+        return [k, { name: d.name, manager: sc.people.has(m) ? m : null, managerName: pname(m), managerSet: !!d.manager, closed: !!d.space, open: open((t) => t.direction === k), staff: dirStaff(k).map(pname),
           roles: roster.filter((a) => a.direction === k).map((a) => ({ id: a.id, name: a.name, role: a.role, lead: !!a.lead, open: open((t) => t.agent === a.id) })) }];
       })),
       tasks: tasks.filter((t) => t.v === 2 && canView(who, t)).slice(-100).map((t) => ({ id: t.id, title: t.title, status: t.status, direction: t.direction, requester: sc.people.has(t.requester) ? t.requester : null, from: t.from, owner: sc.people.has(t.owner) ? t.owner : null, agent: t.agent, chain: t.chain, summary: t.result?.summary || null, external: !!t.external, space: t.space || null, history: t.history }))

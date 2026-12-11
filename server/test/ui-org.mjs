@@ -17,7 +17,7 @@ const { tell, to, wait, msg, api, ok, sent } = await startBot();
 
 // org and tasks, as in Telegram
 await tell(msg(1, 1, '/sync now'));
-await tell(msg(1, 1, '/bind vyacheslav 2'), msg(1, 1, '/bind larisa 3'), msg(1, 1, '/bind slava 4'), msg(1, 1, '/bind emilia 5'), msg(1, 1, '/setmanager slava nikita'), msg(1, 1, '/setdir equit emilia'));
+await tell(msg(1, 1, '/bind vyacheslav 2'), msg(1, 1, '/bind larisa 3'), msg(1, 1, '/bind slava 4'), msg(1, 1, '/bind emilia 5'), msg(1, 1, '/setmanager slava nikita'));
 await tell(msg(4, 4, 'Найди фильтры для двигателя Cummins')); await wait(800);
 await tell(msg(2, 2, 'сверка счёт за ноябрь')); await wait(800);
 // each person sets a password through the one-time link and signs in
@@ -81,10 +81,11 @@ const listText = (page) => page.locator('#og-list').innerText();
   const { page, ctx } = await open('vyacheslav', session('vyacheslav'));
   const t = await orgText(page);
   assert.match(t, /Ваша ветка/); assert.match(await listText(page), /T-2002/);
-  assert.doesNotMatch(await listText(page), /T-2001/);
-  for (const n of ['Лариса', 'Эмилия', 'Слава', 'Витя', 'AI · бухгалтер-аналитик', 'Снабжение ЭКВИТ']) assert.ok(!t.includes(n), `Vyacheslav must not see ${n}`);
+  assert.match(await listText(page), /T-2001/);
+  assert.match(t, /Эмилия/); assert.match(t, /Снабжение ЭКВИТ/); assert.match(t, /сотрудники: Эмилия/); assert.match(t, /внутренние исполнители/i); assert.match(t, /Елена/); assert.match(t, /Чэнь Цзин/);
+  for (const n of ['Лариса', 'Слава', 'Витя', 'AI · бухгалтер-аналитик', 'Бухгалтерия']) assert.ok(!t.includes(n), `Vyacheslav must not see ${n}`);
   if (shots) { await settle(page); await page.screenshot({ path: path.join(shots, 'komandy-sotrudnik.png') }); }
-  await ctx.close(); ok('UI Vyacheslav: own branch only, accounting structure hidden');
+  await ctx.close(); ok('UI Vyacheslav: head of supply with Emilia and internal AI roles (Елена, Игорь, Чэнь Цзин), accounting hidden');
 }
 // Slava: his manager above, the ЭКВИТ direction where his task is, no accounting; projects without prices
 {
@@ -92,7 +93,8 @@ const listText = (page) => page.locator('#og-list').innerText();
   const t = await orgText(page);
   assert.match(t, /Никита/); assert.match(t, /Снабжение ЭКВИТ/); assert.match(await listText(page), /T-2001/);
   assert.doesNotMatch(await listText(page), /T-2002/);
-  for (const n of ['Бухгалтерия', 'Лариса', 'Вячеслав', 'Витя']) assert.ok(!t.includes(n), `Slava must not see ${n}`);
+  assert.match(t, /руководитель: Вячеслав/);
+  for (const n of ['Бухгалтерия', 'Лариса', 'Витя', 'бухгалтер']) assert.ok(!t.includes(n), `Slava must not see ${n}`);
   await page.evaluate(() => { location.hash = '#projects'; });
   await page.locator('#pj-src').filter({ hasText: /скрыты|снимок|не подключён/ }).waitFor({ timeout: 20000 });
   const src = await page.locator('#pj-src').innerText();
