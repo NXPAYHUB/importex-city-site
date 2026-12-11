@@ -138,7 +138,12 @@ function chainUp(login) {
   for (let l = people[login]?.manager; l && people[l] && !seen.has(l); l = people[l].manager) { out.push(l); seen.add(l); }
   return out;
 }
-const hasSpace = (login, sp) => login === 'owner' || (people[login]?.spaces || []).includes(sp);
+// access to a closed space: granted explicitly (/grant), or held by whoever runs a direction in that space.
+// The second part is derived, not stored: /setdir moves it to the new manager in one step, the old manager keeps
+// access only with an explicit /grant, and a direction without a manager falls back to the owner, so a closed
+// direction is never left without anyone who can see it and nobody gets it by accident.
+const managesSpace = (login, sp) => Object.keys(DIRS()).some((k) => DIRS()[k].space === sp && dirManager(k) === login);
+const hasSpace = (login, sp) => login === 'owner' || (people[login]?.spaces || []).includes(sp) || (!!people[login] && managesSpace(login, sp));
 // branch visibility: own tasks, tasks of the people below you, tasks of the directions you run; the owner sees all;
 // a closed space needs that space even for managers (the requester always sees their own task)
 function canView(login, t) {
@@ -472,27 +477,49 @@ function branchTasks(key) {
   const dirs = new Set(Object.keys(DIRS()).filter((d) => team.has(dirManager(d))));
   return tasks.filter((t) => t.v === 2 && (team.has(t.requester) || team.has(t.owner) || dirs.has(t.direction)));
 }
+// the part of the org a viewer may see: the owner sees everything; anyone else sees themselves, the managers above
+// them, the people below them, the directions run by them or their people, and directions of tasks they can see.
+// Closed directions need the space.
+function scope(viewer) {
+  if (viewer === 'owner' || viewer === ROOT) return { full: true, team: new Set(Object.keys(people)), people: new Set(Object.keys(people)), dirs: new Set(Object.keys(DIRS())) };
+  if (!people[viewer]) return { full: false, team: new Set(), people: new Set(), dirs: new Set() };
+  const team = new Set([viewer, ...subordinates(viewer)]);
+  const dirs = new Set(Object.keys(DIRS()).filter((d) => team.has(dirManager(d))));
+  for (const t of tasks) if (t.v === 2 && DIRS()[t.direction] && canView(viewer, t)) dirs.add(t.direction);
+  for (const d of [...dirs]) if (DIRS()[d].space && !hasSpace(viewer, DIRS()[d].space)) dirs.delete(d);
+  return { full: false, team, people: new Set([...team, ...chainUp(viewer)]), dirs };
+}
 function orgTree(viewer) {
+  const sc = scope(viewer);
+  if (!sc.full && !sc.team.size) return 'Оргструктура видна после привязки Telegram к человеку (владелец: /bind логин ID).';
   const open = (f) => tasks.filter((t) => t.v === 2 && isOpen(t) && canView(viewer, t) && f(t)).length;
-  const out = [];
+  const out = [], shown = new Set();
+  const direction = (k, ind) => {
+    const d = DIRS()[k]; shown.add(k);
+    out.push(`${ind}▸ ${d.name} [${k}]${d.space ? ' (закрытое)' : ''}${d.manager ? '' : ' · руководитель не задан, пока владелец'} · открыто ${open((t) => t.direction === k)}`);
+    for (const a of roster.filter((x) => x.direction === k)) out.push(`${ind}   ${a.lead ? '★' : '·'} ${sig(a)} [${a.id}] · ${open((t) => t.agent === a.id)}`);
+  };
   const person = (l, ind, seen) => {
-    if (seen.has(l)) return; seen.add(l);
+    if (seen.has(l) || !sc.team.has(l)) return; seen.add(l);
     const p = people[l];
-    out.push(`${ind}● ${p.name} [${l}]${p.note ? ` — ${p.note}` : ''}${p.tg ? '' : ' · Telegram не привязан'}`);
+    out.push(`${ind}● ${p.name} [${l}]${p.note ? ` — ${p.note}` : ''}${p.tg ? '' : ' · Telegram не привязан'}${p.manager ? '' : ' · руководитель не задан'}`);
     out.push(`${ind}   ассистент ${p.name}: открыто ${open((t) => t.requester === l)}`);
-    for (const [k, d] of Object.entries(DIRS())) {
-      if (dirManager(k) !== l) continue;
-      const closed = d.space && !hasSpace(viewer, d.space);
-      out.push(`${ind}   ▸ ${d.name} [${k}]${d.space ? ' (закрытое)' : ''}${d.manager ? '' : ' · руководитель не задан, пока владелец'}${closed ? '' : ` · открыто ${open((t) => t.direction === k)}`}`);
-      if (!closed) for (const a of roster.filter((x) => x.direction === k)) out.push(`${ind}      ${a.lead ? '★' : '·'} ${sig(a)} [${a.id}] · ${open((t) => t.agent === a.id)}`);
-    }
+    for (const k of Object.keys(DIRS())) if (dirManager(k) === l && sc.dirs.has(k)) direction(k, `${ind}   `);
     for (const sub of Object.keys(people).filter((x) => people[x].manager === l)) person(sub, `${ind}   `, seen);
   };
   const seen = new Set();
-  person(ROOT, '', seen);
-  const loose = Object.keys(people).filter((l) => l !== ROOT && !people[l].manager);
-  if (loose.length) { out.push('\nРуководитель не задан (/setmanager логин руководитель):'); for (const l of loose) person(l, '', seen); }
-  return `Оргструктура: человек → личный ассистент → направления → AI-роли (★ ведущая роль). Цифры: открытые задачи, которые вам видны.\n\n${out.join('\n')}\n\nВетка и отчёты: /branch логин | направление | id | T-…\nСводка по вашей ветке: /summary`;
+  if (sc.full) {
+    person(ROOT, '', seen);
+    const loose = Object.keys(people).filter((l) => !seen.has(l) && !people[l].manager);
+    if (loose.length) { out.push('\nРуководитель не задан (/setmanager логин руководитель):'); for (const l of loose) person(l, '', seen); }
+  } else {
+    const up = chainUp(viewer);
+    out.push(up.length ? `Ваши руководители: ${up.map(pname).join(' → ')}` : 'Руководитель не задан (назначает владелец).', '');
+    person(viewer, '', seen);
+    const other = [...sc.dirs].filter((k) => !shown.has(k));
+    if (other.length) { out.push('\nНаправления, где есть ваши задачи:'); for (const k of other) { out.push(`   руководитель: ${pname(dirManager(k))}`); direction(k, '   '); } }
+  }
+  return `Оргструктура${sc.full ? '' : ' (ваша ветка)'}: человек → личный ассистент → направления → AI-роли (★ ведущая роль). Цифры: открытые задачи, которые вам видны.\n\n${out.join('\n')}\n\nВетка и отчёты: /branch логин | направление | id | T-…\nСводка по вашей ветке: /summary`;
 }
 // a manager's digest: open tasks of their people and directions, grouped by status
 function digest(viewer, me) {
@@ -522,7 +549,7 @@ async function handle(botKey, bot, msg) {
       if (!SPACES[sp]) return send('office', chatId, `Формат: /setprivate ${Object.keys(SPACES).join(' | ')}`, thread);
       if (chatId === state.group) return send('office', chatId, 'Это общая группа офиса. Для закрытого пространства нужна отдельная группа.', thread);
       state.closed[chatId] = sp; save('state.json', state);
-      const who = Object.values(people).filter((p) => p.spaces.includes(sp)).map((p) => p.name);
+      const who = Object.keys(people).filter((l) => hasSpace(l, sp)).map(pname);
       return send('office', chatId, `Группа подключена как закрытое пространство «${SPACES[sp]}». Задачи отсюда не попадают в общую группу, ленту города и ChatGPT. Доступ: ${who.join(', ') || 'пока никого'} (выдаёт владелец: /grant логин ${sp}). Участников группы в Telegram добавляет и убирает владелец сам.`, thread);
     }
     if (text.startsWith('/')) return;
@@ -531,7 +558,7 @@ async function handle(botKey, bot, msg) {
     const where = { bot: 'office', chat: chatId, thread };
     const space = state.closed[chatId];
     if (space) {
-      if (!login || !people[login].spaces.includes(space)) return; // not this person's space: stay silent
+      if (!login || !hasSpace(login, space)) return; // not this person's space: stay silent
       return intake({ text, login, who, uid, where, space });
     }
     if (chatId !== state.group || !allowed(uid)) return;
@@ -547,7 +574,7 @@ async function handle(botKey, bot, msg) {
     const l = personByTg(uid);
     return send(botKey, chatId, l ? `${people[l].name}, это ваш личный ассистент в офисе Импортекс. Пишите вопросы и задачи: на простое отвечу сразу, работу отделов поставлю в очередь и пришлю отчёт сюда. /my — ваши задачи.` : 'Доступ есть. Пишите задачи. /tasks — список задач.');
   }
-  if (text === '/team') return send(botKey, chatId, Object.entries(DIRS()).map(([k, d]) => `${d.name} [${k}]:\n` + roster.filter((a) => a.direction === k).map((a) => `  ${a.lead ? '★' : '•'} ${sig(a)} [${a.id}]`).join('\n')).join('\n') + `\n\nНанять: /hire Имя | роль | ${Object.keys(DIRS()).join(', ')} | moscow или shanghai\nУволить: /fire id\nДерево с людьми и задачами: /org`);
+  if (text === '/team') return send(botKey, chatId, Object.entries(DIRS()).filter(([, d]) => !d.space || hasSpace(uid === state.owner ? 'owner' : personByTg(uid), d.space)).map(([k, d]) => `${d.name} [${k}]:\n` + roster.filter((a) => a.direction === k).map((a) => `  ${a.lead ? '★' : '•'} ${sig(a)} [${a.id}]`).join('\n')).join('\n') + `\n\nНанять: /hire Имя | роль | ${Object.keys(DIRS()).join(', ')} | moscow или shanghai\nУволить: /fire id\nДерево с людьми и задачами: /org`);
   if (text.startsWith('/hire') && uid === state.owner) {
     const [name, role, dirKey = botKey, city = 'shanghai'] = text.replace(/^\/hire(@\w+)?\s*/, '').split('|').map((x) => x.trim());
     const d = DIRS()[dirKey];
@@ -606,7 +633,7 @@ async function handle(botKey, bot, msg) {
   }
   // people, Telegram links and closed spaces (owner only); nothing here changes Telegram group membership
   if (text === '/people' && uid === state.owner) {
-    const lines = Object.entries(people).map(([l, p]) => `${p.name} [${l}]: Telegram ${p.tg || 'не привязан'}; закрытые: ${p.spaces.map((s) => SPACES[s]).join(', ') || 'нет'}`);
+    const lines = Object.entries(people).map(([l, p]) => `${p.name} [${l}]: Telegram ${p.tg || 'не привязан'}; руководитель: ${p.manager ? pname(p.manager) : 'не задан'}; закрытые: ${Object.keys(SPACES).filter((sp) => hasSpace(l, sp)).map((sp) => SPACES[sp] + (p.spaces.includes(sp) ? '' : ' (как руководитель)')).join(', ') || 'нет'}`);
     return send(botKey, chatId, `${lines.join('\n')}\n\nПривязать: /bind логин TelegramID (ID человек узнаёт, написав боту)\nОтвязать: /unbind логин\nОткрыть закрытое: /grant логин ${Object.keys(SPACES).join('|')}\nЗакрыть: /revoke логин пространство`);
   }
   if (/^\/(bind|unbind|grant|revoke)\b/.test(text) && uid === state.owner) {
@@ -620,8 +647,10 @@ async function handle(botKey, bot, msg) {
       p.spaces = cmd === 'grant' ? [...new Set([...p.spaces, arg])] : p.spaces.filter((s) => s !== arg);
     }
     save('people.json', people);
-    audit('Telegram', `person.${cmd}`, l, `${p.name}: Telegram ${p.tg || '—'}, закрытые: ${p.spaces.join(', ') || 'нет'}`);
-    return send(botKey, chatId, `${p.name}: Telegram ${p.tg || 'не привязан'}; закрытые: ${p.spaces.map((s) => SPACES[s]).join(', ') || 'нет'}.`);
+    const key = (l || '').toLowerCase();
+    const derived = Object.keys(SPACES).filter((sp) => !p.spaces.includes(sp) && managesSpace(key, sp));
+    audit('Telegram', `person.${cmd}`, key, `${p.name}: Telegram ${p.tg || '—'}, закрытые: ${p.spaces.join(', ') || 'нет'}${derived.length ? `; как руководитель: ${derived.join(', ')}` : ''}`);
+    return send(botKey, chatId, `${p.name}: Telegram ${p.tg || 'не привязан'}; закрытые: ${p.spaces.map((s) => SPACES[s]).join(', ') || 'нет'}${derived.length ? `; как руководитель направления: ${derived.map((s) => SPACES[s]).join(', ')} (снимается только через /setdir)` : ''}.`);
   }
   const me = personByTg(uid) || (uid === state.owner ? 'nikita' : null);
   const isOwner = uid === state.owner;
@@ -661,7 +690,14 @@ async function handle(botKey, bot, msg) {
       people[key].manager = v; save('people.json', people);
     } else {
       if (!DIRS()[key]) return send(botKey, chatId, `Формат: /setdir направление логин (или -). Направления: ${Object.keys(DIRS()).join(', ')}`);
-      DIRS()[key].manager = v; save('org.json', org);
+      const d = DIRS()[key], before = dirManager(key);
+      d.manager = v; save('org.json', org); // one write: access moves together with the manager (see hasSpace)
+      if (d.space) {
+        const now = dirManager(key);
+        const left = before !== now && !hasSpace(before, d.space);
+        audit('Telegram', 'org.space', key, `«${SPACES[d.space]}»: доступ имеет ${pname(now)} как руководитель направления${left ? `; ${pname(before)} доступ потерял(а)` : ''}`);
+        await send(botKey, chatId, `Закрытое направление «${d.name}»: доступ теперь имеет ${pname(now)} как руководитель направления.${before !== now ? (left ? ` ${pname(before)} больше не имеет доступа.` : ` ${pname(before)} сохраняет доступ: он выдан отдельно (/grant).`) : ''}`);
+      }
     }
     audit('Telegram', `org.${cmd}`, key, v || 'не задан');
     return send(botKey, chatId, `Готово.\n\n${orgTree(viewer)}`);
@@ -672,8 +708,10 @@ async function handle(botKey, bot, msg) {
     const arg = text.split(/\s+/)[1] || me || ROOT;
     const one = tasks.find((x) => x.id === arg);
     if (one) return send(botKey, chatId, canView(viewer, one) ? taskCard(one) : 'Не нашёл задачу.');
+    const sc = scope(viewer);
+    const allowedKey = people[arg] ? sc.team.has(arg) : DIRS()[arg] ? sc.dirs.has(arg) : agentById(arg) ? sc.dirs.has(agentById(arg).direction) : false;
+    if (!allowedKey) return send(botKey, chatId, `Формат: /branch логин | направление | id роли | T-…\nДоступно вам: ${[...sc.team].join(', ') || '—'}; направления: ${[...sc.dirs].join(', ') || '—'}`);
     const list = branchTasks(arg).filter((t) => canView(viewer, t));
-    if (!people[arg] && !DIRS()[arg] && !agentById(arg)) return send(botKey, chatId, `Формат: /branch логин | направление | id роли | T-…\nЛогины: ${Object.keys(people).join(', ')}\nНаправления: ${Object.keys(DIRS()).join(', ')}`);
     return send(botKey, chatId, `Ветка ${people[arg] ? pname(arg) : DIRS()[arg]?.name || sig(agentById(arg))}: задач ${list.length}\n\n` + (list.slice(-15).reverse().map(taskLine).join('\n') || 'Пока задач нет.'));
   }
   if (text === '/tasks' || text === '/report' || text === '/my') {
@@ -892,16 +930,23 @@ http.createServer(async (req, res) => {
   if (req.url.split('?')[0] === '/api/people') return full ? json({ people: Object.fromEntries(Object.entries(people).map(([l, p]) => [l, { name: p.name, telegram: !!p.tg, spaces: p.spaces, manager: p.manager, note: p.note }])), spaces: SPACES, topics: TOPICS, group: !!state.group, closedGroups: Object.values(state.closed) }) : json({ error: 'только владелец' }, 403);
   // the org tree with open-task counts the caller may see; closed directions show no numbers without the space
   if (req.url.split('?')[0] === '/api/org') {
+    const sc = scope(who);
     const open = (f) => tasks.filter((t) => t.v === 2 && isOpen(t) && canView(who, t) && f(t)).length;
     return json({
-      root: ROOT,
-      people: Object.fromEntries(Object.entries(people).map(([l, p]) => [l, { name: p.name, note: p.note, manager: p.manager, telegram: !!p.tg, assistant: { open: open((t) => t.requester === l) } }])),
-      directions: Object.fromEntries(Object.entries(DIRS()).map(([k, d]) => {
-        const closed = d.space && !hasSpace(who, d.space);
-        return [k, { name: d.name, manager: dirManager(k), managerSet: !!d.manager, closed: !!d.space, open: closed ? null : open((t) => t.direction === k),
-          roles: closed ? [] : roster.filter((a) => a.direction === k).map((a) => ({ id: a.id, name: a.name, role: a.role, lead: !!a.lead, open: open((t) => t.agent === a.id) })) }];
+      full: sc.full,
+      root: sc.full ? ROOT : undefined,
+      me: me ? me.login : 'owner',
+      // only the caller, the managers above them and the people below them (everyone for the owner)
+      people: Object.fromEntries([...sc.people].map((l) => {
+        const p = people[l], below = sc.team.has(l);
+        return [l, { name: p.name, note: p.note, manager: sc.people.has(p.manager) ? p.manager : null, ...(below ? { telegram: !!p.tg, assistant: { open: open((t) => t.requester === l) } } : {}) }];
       })),
-      tasks: tasks.filter((t) => t.v === 2 && canView(who, t)).slice(-100).map((t) => ({ id: t.id, title: t.title, status: t.status, direction: t.direction, requester: t.requester, owner: t.owner, agent: t.agent, chain: t.chain, summary: t.result?.summary || null, external: !!t.external, space: t.space || null, history: t.history }))
+      directions: Object.fromEntries([...sc.dirs].map((k) => {
+        const d = DIRS()[k], m = dirManager(k);
+        return [k, { name: d.name, manager: sc.people.has(m) ? m : null, managerName: pname(m), managerSet: !!d.manager, closed: !!d.space, open: open((t) => t.direction === k),
+          roles: roster.filter((a) => a.direction === k).map((a) => ({ id: a.id, name: a.name, role: a.role, lead: !!a.lead, open: open((t) => t.agent === a.id) })) }];
+      })),
+      tasks: tasks.filter((t) => t.v === 2 && canView(who, t)).slice(-100).map((t) => ({ id: t.id, title: t.title, status: t.status, direction: t.direction, requester: sc.people.has(t.requester) ? t.requester : null, from: t.from, owner: sc.people.has(t.owner) ? t.owner : null, agent: t.agent, chain: t.chain, summary: t.result?.summary || null, external: !!t.external, space: t.space || null, history: t.history }))
     });
   }
   if (req.url.startsWith('/api/send') && req.method === 'POST') {

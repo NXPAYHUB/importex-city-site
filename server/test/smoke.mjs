@@ -55,7 +55,7 @@ const ok = (name) => console.log('ok  ', name);
 await wait(300);
 
 // people and org config (owner = Telegram 1)
-await tell(msg(1, 1, '/bind vyacheslav 2'), msg(1, 1, '/bind larisa 3'), msg(1, 1, '/bind slava 4'), msg(1, 1, '/bind emilia 5'), msg(1, 1, '/grant larisa accounting'), msg(1, 1, '/setmanager slava nikita'), msg(1, 1, '/setdir equit emilia'));
+await tell(msg(1, 1, '/bind vyacheslav 2'), msg(1, 1, '/bind larisa 3'), msg(1, 1, '/bind slava 4'), msg(1, 1, '/bind emilia 5'), msg(1, 1, '/setmanager slava nikita'), msg(1, 1, '/setdir equit emilia'));
 sent.length = 0;
 await tell(msg(1, 1, '/org'));
 assert.match(to(1), /Слава \[slava\]/); assert.match(to(1), /Бухгалтерия \[accounting\] \(закрытое\)/); assert.match(to(1), /AI · руководитель PR/);
@@ -76,6 +76,36 @@ await tell(msg(-100, 2, 'сверка счёт за ноябрь')); await wait(
 assert.match(to(-100), /закрытое направление/); assert.doesNotMatch(to(-100), /Итог/);
 assert.match(to(2), /T-2002 .*Итог/s); assert.match(to(3), /T-2002/); assert.doesNotMatch(to(5), /T-2002/);
 ok('accounting: report only to requester (DM) and Larisa, nothing in the shared group');
+
+// Larisa runs accounting by default and sees it without any /grant
+sent.length = 0;
+await tell(msg(3, 3, '/branch accounting'), msg(3, 3, '/org'));
+assert.match(to(3), /T-2002/); assert.match(to(3), /AI · бухгалтер-аналитик/);
+ok('accounting manager sees her closed direction without a separate /grant');
+
+// /setdir moves closed access atomically; /revoke cannot strip a manager's derived access
+sent.length = 0;
+await tell(msg(1, 1, '/setdir accounting emilia'));
+assert.match(to(1), /доступ теперь имеет Эмилия/); assert.match(to(1), /Лариса больше не имеет доступа/);
+await tell(msg(3, 3, '/branch T-2002'), msg(5, 5, '/branch T-2002'));
+assert.match(to(3), /Не нашёл задачу/); assert.match(to(5), /сверка/);
+await tell(msg(1, 1, '/setdir accounting -'));
+assert.match(to(1), /доступ теперь имеет Никита/);
+await tell(msg(1, 1, '/setdir accounting larisa'), msg(1, 1, '/revoke larisa accounting'));
+assert.match(to(1), /как руководитель направления: Бухгалтерия/);
+sent.length = 0;
+await tell(msg(5, 5, '/branch T-2002'));
+assert.match(to(5), /Не нашёл задачу/);
+ok('/setdir: access moves with the manager, never left empty (falls back to owner), old manager loses it');
+
+// /org and /branch are limited to the viewer's branch, also when manager is not set
+sent.length = 0;
+await tell(msg(5, 5, '/org'), msg(4, 4, '/org'), msg(2, 2, '/org'), msg(2, 2, '/branch larisa'), msg(2, 2, '/branch T-2002'));
+assert.doesNotMatch(to(5), /Вячеслав|Лариса|Слава|Витя|Бухгалтерия/); assert.match(to(5), /Снабжение ЭКВИТ/);
+assert.match(to(4), /Ваши руководители: Никита/); assert.doesNotMatch(to(4), /Лариса|Эмилия \[|Витя/);
+assert.match(to(2), /Руководитель не задан/); assert.match(to(2), /Доступно вам: vyacheslav/); assert.match(to(2), /сверка/);
+assert.doesNotMatch(to(2), /Лариса \[|Эмилия \[|Слава \[|Витя/);
+ok('/org and /branch: own branch only, unset manager shows nobody else');
 
 // branch visibility in Telegram
 sent.length = 0;
@@ -103,11 +133,17 @@ assert.equal(st.log.some((e) => e.private || e.task === 'T-2001'), false);
 assert.equal(st.tasks.some((t) => t.reply || t.requesterTg), false);
 assert.equal(st.roster.some((a) => !a.name), false);
 const org = (await api('GET', '/api/org', H)).json;
-assert.equal(org.directions.accounting.open, null); assert.deepEqual(org.directions.accounting.roles, []);
+assert.deepEqual(Object.keys(org.people), ['vyacheslav']); assert.equal(org.directions.accounting, undefined);
+assert.equal(org.full, false);
+const { json: lgS } = await api('POST', '/api/login', {}, { login: 'slava', password: 'x' });
+assert.ok(lgS.error);
 assert.equal((await api('GET', '/api/people', H)).code, 403);
 assert.equal((await api('POST', '/api/control', H, { action: 'agent.pause', agent: 'buyer', value: true })).code, 403);
 assert.equal((await api('POST', '/api/control', H, { action: 'task.approve', task: 'T-2001' })).code, 404);
 ok('API: own branch only, no personal chats of others, no chat ids, closed direction without numbers, owner-only actions');
+const orgOwner = (await api('GET', '/api/org', { 'x-key': 'k' })).json;
+assert.equal(orgOwner.full, true); assert.equal(Object.keys(orgOwner.people).length, 6); assert.ok(orgOwner.directions.accounting.roles.length);
+ok('/api/org: employee gets only themselves, owner gets the whole scheme');
 const own = (await api('GET', '/api/state', { 'x-key': 'k' })).json;
 assert.deepEqual(own.tasks.map((t) => t.id), ['T-2001', 'T-2002']); ok('owner key sees all tasks');
 
