@@ -2,50 +2,29 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Importex City — Москва</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23f2c14e%22/%3E%3Ctext x=%2216%22 y=%2222%22 font-size=%2216%22 text-anchor=%22middle%22 font-family=%22sans-serif%22 font-weight=%22700%22%3EI%3C/text%3E%3C/svg%3E" />
-  <script type="module" crossorigin src="./assets/index-c_WrS2sx.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CYTnMwZi.css">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#071018" />
+  <link rel="icon" href="data:," />
+  <title>IMPORTEX CITY — операционная среда группы</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <script type="module" crossorigin src="./assets/port-ShTFbAYy.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/interior-BioL3EjL.js">
+  <link rel="stylesheet" crossorigin href="./assets/port-9UZ5DhBX.css">
 </head>
 <body>
-  <div id="app"></div>
-
-  <header class="brand">
-    <div class="brand-kicker">Importex City</div>
-    <div class="brand-title" id="scene-title">Москва · Импортекс</div>
-    <div class="brand-sub" id="scene-sub">Нажмите на подсвеченное здание, чтобы войти внутрь</div>
-  </header>
-
-  <nav class="city-switch" id="city-switch" aria-label="Город"></nav>
-
-  <div class="loader" id="loader">
-    <div class="loader-box">
-      <div class="loader-title">Строим Москву…</div>
-      <div class="loader-bar"><span id="loader-fill"></span></div>
-      <div class="loader-note" id="loader-note">Загружаем данные OpenStreetMap</div>
-    </div>
-  </div>
-
-  <aside class="panel" id="panel" hidden>
-    <button class="panel-close" id="panel-close" type="button" aria-label="Закрыть">×</button>
-    <div class="panel-kicker" id="panel-kicker"></div>
-    <h2 class="panel-title" id="panel-title"></h2>
-    <p class="panel-text" id="panel-text"></p>
-    <ul class="panel-list" id="panel-list"></ul>
-    <button class="btn-primary" id="panel-enter" type="button" hidden>Войти внутрь</button>
-    <button class="btn-ghost" id="panel-chat" type="button" hidden>Открыть переписку агента</button>
+  <div id="app" aria-label="Интерактивный 3D-город IMPORTEX"></div>
+  <button id="back" class="btn back" hidden>← В город</button>
+  <aside class="panel" id="panel" hidden aria-label="Этажи">
+    <button class="x" id="pclose" aria-label="Закрыть">×</button>
+    <h2 id="ptitle"></h2><p id="psub"></p>
+    <div id="floors"></div>
   </aside>
-
-  <nav class="hq-list" id="hq-list" aria-label="Здания компании"></nav>
-
-  <nav class="floors" id="floors" aria-label="Этажи" hidden></nav>
-
-  <button class="btn-back" id="btn-back" type="button" hidden>← Назад в город</button>
-
-  <div class="hint" id="hint">Мышь: левая кнопка — вращать · правая — двигать · колесо — приближать</div>
-  <div class="fade" id="fade"></div>
-  <div class="credit">Карта © OpenStreetMap contributors · демо-данные агентов</div>
-
+  <section class="info" id="info" hidden>
+    <h1 id="ititle"></h1>
+    <p id="itext"></p>
+    <p class="demo">Люди и задачи на этажах пока пример, реальные придут из кабинета.</p>
+  </section>
+  <div class="loader" id="loader"><div><div class="ring"></div><b>IMPORTEX CITY</b><div class="bar"><span id="lfill"></span></div><small id="lnote">Загрузка</small></div></div>
 </body>
 </html>

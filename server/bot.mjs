@@ -43,10 +43,22 @@ const DEFAULT_ROSTER = [
   { id: 'logistics', name: 'Павел', role: 'логист', dept: 'equit', city: 'moscow', hq: 'equit', floor: 'Логистика' }
 ];
 const roster = load('agents.json', DEFAULT_ROSTER);
+// Owner controls from the cabinet: paused agents, daily task limits, and an audit log of every action.
+const control = load('control.json', { agents: {}, audit: [] });
+function audit(actor, action, target, result) {
+  control.audit.push({ t: new Date().toISOString(), actor, action, target, result });
+  while (control.audit.length > 1000) control.audit.shift();
+  save('control.json', control);
+}
+const today = () => new Date().toDateString();
+const busyToday = (id) => tasks.filter((t) => t.agent === id && new Date(t.created).toDateString() === today()).length;
+const available = (a) => { const c = control.agents[a.id] || {}; return !c.paused && !(c.limit > 0 && busyToday(a.id) >= c.limit); };
 const agentById = (id) => roster.find((a) => a.id === id);
 async function pickAgent(dept, text) {
-  const team = roster.filter((a) => a.dept === dept);
-  if (team.length < 2) return team[0] || agentById(dept);
+  const all = roster.filter((a) => a.dept === dept);
+  const team = all.filter(available);
+  if (!team.length) return all.find((a) => a.lead) || agentById(dept); // everyone paused or at limit: the department lead answers
+  if (team.length < 2) return team[0];
   try {
     const raw = await claude(`Выбери одного исполнителя для задачи. Ответь только id без пояснений. Варианты:\n${team.map((a) => `${a.id} — ${a.role}`).join('\n')}`, [{ role: 'user', content: text }]);
     const id = raw.trim().split(/\s/)[0].replace(/[^a-z0-9_-]/gi, '');
@@ -219,7 +231,7 @@ async function handle(botKey, bot, msg) {
   }
   if (text.startsWith('/done ')) {
     const t = tasks.find((x) => x.id === text.split(/\s+/)[1]);
-    if (t) { t.status = 'done'; save('tasks.json', tasks); }
+    if (t) { t.status = 'done'; save('tasks.json', tasks); audit('Telegram', 'task.approve', t.id, 'готово'); }
     return tg(bot, 'sendMessage', { chat_id: chatId, text: t ? `${t.id} закрыта.` : 'Не нашёл задачу.' });
   }
   const task = text.startsWith('/') ? null : newTask(botKey, text, msg.from.first_name || String(uid));
@@ -274,7 +286,7 @@ setInterval(async () => {
 }, 60 * 1000);
 
 // private API for the city cabinet: every call needs the owner's cabinet key
-function body(req) { return new Promise((ok) => { let d = ''; req.on('data', (c) => { d += c; if (d.length > 2e4) req.destroy(); }); req.on('end', () => { try { ok(JSON.parse(d || '{}')); } catch { ok({}); } }); }); }
+function body(req, max = 2e4) { return new Promise((ok) => { let d = ''; req.on('data', (c) => { d += c; if (d.length > max) req.destroy(); }); req.on('end', () => { try { ok(JSON.parse(d || '{}')); } catch { ok({}); } }); }); }
 http.createServer(async (req, res) => {
   res.setHeader('access-control-allow-origin', '*');
   res.setHeader('access-control-allow-headers', 'content-type, x-key');
@@ -288,7 +300,8 @@ http.createServer(async (req, res) => {
       agents: Object.entries(BOTS).map(([key, b]) => ({ key, name: b.name, company: b.company || 'Импортекс' })),
       roster,
       log: log.slice(-200),
-      knowledge: knowledge().length
+      knowledge: knowledge().length,
+      control: { agents: control.agents, audit: control.audit.slice(-200), version: 1 }
     });
   }
   if (req.url.startsWith('/api/send') && req.method === 'POST') {
@@ -308,6 +321,60 @@ http.createServer(async (req, res) => {
     addLog(botKey, 'cabinet', sig(agent), answer, task.id, agent.id);
     task.status = 'review'; save('tasks.json', tasks);
     return json({ task: task.id, answer });
+  }
+  // Owner actions. None of them sends anything outside: approving a draft only marks the task;
+  // messages to clients and suppliers are still sent by people.
+  if (req.url.startsWith('/api/control') && req.method === 'POST') {
+    const b = await body(req);
+    const t = b.task && tasks.find((x) => x.id === b.task);
+    const a = b.agent && agentById(b.agent);
+    const PRI = ['high', 'normal', 'low'];
+    let result;
+    if (b.action === 'task.approve' && t) { t.status = 'done'; t.approvedAt = new Date().toISOString(); result = 'черновик принят, задача закрыта'; }
+    else if (b.action === 'task.reject' && t) { t.status = 'rejected'; t.note = String(b.note || '').slice(0, 500); result = `отклонено${t.note ? ': ' + t.note : ''}`; }
+    else if (b.action === 'task.priority' && t && PRI.includes(b.value)) { t.priority = b.value; result = `приоритет ${b.value}`; }
+    else if (b.action === 'task.assign' && t && a) { t.agent = a.id; t.bot = a.dept; result = `назначено: ${sig(a)}`; }
+    else if (b.action === 'agent.pause' && a) { (control.agents[a.id] ||= {}).paused = !!b.value; result = b.value ? 'агент на паузе' : 'агент снова принимает задачи'; }
+    else if (b.action === 'agent.limit' && a) { const n = Math.max(0, Math.min(500, parseInt(b.value, 10) || 0)); (control.agents[a.id] ||= {}).limit = n; result = n ? `лимит ${n} задач в день` : 'без лимита'; }
+    else return json({ error: 'неверное действие или нет такой задачи/агента' }, 400);
+    if (t) save('tasks.json', tasks);
+    save('control.json', control);
+    audit('Кабинет', b.action, t?.id || a?.id, result);
+    return json({ ok: true, result });
+  }
+  // Project history book (prices, КП versions, events, tasks). Lives only on this server, behind the key.
+  // Upload is append-only: a record with a known id is never overwritten, so КП versions are kept.
+  if (req.url.startsWith('/api/book') && req.method === 'GET') return json(load('projects-book.json', null) || { error: 'история ещё не загружена' }, load('projects-book.json', null) ? 200 : 404);
+  if (req.url.startsWith('/api/book') && req.method === 'POST') {
+    const up = await body(req, 8e6);
+    if (!up.tables) return json({ error: 'нужен файл истории (tables)' }, 400);
+    const book = load('projects-book.json', { tables: {}, imports: [] });
+    const KEY = { projects: 'id', quotes: 'uid', events: 'id', tasks: 'id', sources: 'id' };
+    const added = {};
+    for (const [t, k] of Object.entries(KEY)) {
+      const have = new Set((book.tables[t] ||= []).map((r) => r[k]));
+      added[t] = 0;
+      for (const r of up.tables[t] || []) if (r && r[k] && !have.has(r[k])) { book.tables[t].push(r); have.add(r[k]); added[t]++; }
+    }
+    book.imports.push(...(up.imports || []).slice(-3), { at: new Date().toISOString(), via: 'cabinet', added });
+    book.snapshot_date = up.snapshot_date || book.snapshot_date;
+    if (up.extras) book.extras = up.extras; // vessel specs and RFQ comparison: a snapshot, replaced as a whole
+    save('projects-book.json', book);
+    audit('Кабинет', 'book.upload', '-', JSON.stringify(added));
+    return json({ ok: true, added });
+  }
+  // A generated document goes to the owner's own Telegram chat only (office bot). The owner forwards it.
+  if (req.url.startsWith('/api/doc') && req.method === 'POST') {
+    const d = await body(req, 8e6);
+    if (!state.owner) return json({ error: 'владелец не отправил боту /start' }, 400);
+    if (!d.name || !d.b64) return json({ error: 'нет файла' }, 400);
+    const fd = new FormData();
+    fd.append('chat_id', String(state.owner));
+    fd.append('caption', String(d.caption || '').slice(0, 900));
+    fd.append('document', new Blob([Buffer.from(d.b64, 'base64')]), String(d.name).replace(/[\\/]/g, '_').slice(0, 120));
+    const r = await fetch(`https://api.telegram.org/bot${BOTS.office.token}/sendDocument`, { method: 'POST', body: fd }).then((x) => x.json()).catch((e) => ({ ok: false, description: e.message }));
+    audit('Кабинет', 'doc.telegram', '-', `${d.name}: ${r.ok ? 'отправлено владельцу' : r.description}`);
+    return r.ok ? json({ ok: true }) : json({ error: r.description || 'Telegram не принял файл' }, 502);
   }
   json({ error: 'нет такого метода' }, 404);
 }).listen(8080, '127.0.0.1');
