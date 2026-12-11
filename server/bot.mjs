@@ -337,6 +337,42 @@ async function poll(botKey) {
   }
 }
 
+// History book: append-only merge by stable id (cabinet upload and the daily pull share it).
+function mergeBook(up, via) {
+  const book = load('projects-book.json', { tables: {}, imports: [] });
+  const KEY = { projects: 'id', quotes: 'uid', events: 'id', tasks: 'id', sources: 'id' };
+  const added = {};
+  for (const [t, k] of Object.entries(KEY)) {
+    const have = new Set((book.tables[t] ||= []).map((r) => r[k]));
+    added[t] = 0;
+    for (const r of up.tables[t] || []) if (r && r[k] && !have.has(r[k])) { book.tables[t].push(r); have.add(r[k]); added[t]++; }
+  }
+  book.imports.push(...(up.imports || []).slice(-3), { at: new Date().toISOString(), via, added });
+  book.snapshot_date = up.snapshot_date || book.snapshot_date;
+  if (up.extras) book.extras = up.extras; // vessel specs and RFQ comparison: a snapshot, replaced as a whole
+  save('projects-book.json', book);
+  return added;
+}
+// Daily pull of private-data/history.json from the private repo (filled every day from the Google Drive inbox).
+// Needs BOOK_GITHUB_TOKEN (read-only, Contents of importex-city) in .env; BOOK_REF picks the branch.
+async function pullBook() {
+  const tok = (process.env.BOOK_GITHUB_TOKEN || '').trim();
+  if (!tok) return null;
+  const ref = process.env.BOOK_REF || 'claude/project-thread-j1v8of';
+  const r = await fetch(`https://api.github.com/repos/nxpayhub/importex-city/contents/private-data/history.json?ref=${encodeURIComponent(ref)}`,
+    { headers: { authorization: `Bearer ${tok}`, accept: 'application/vnd.github.raw+json', 'user-agent': 'importex-core' } });
+  if (!r.ok) throw new Error(`GitHub ${r.status}`);
+  const up = await r.json();
+  if (!up.tables) throw new Error('нет tables');
+  const added = mergeBook(up, 'github');
+  state.lastBookPull = new Date().toISOString(); save('state.json', state);
+  const n = Object.values(added).reduce((a, b) => a + b, 0);
+  if (n && state.owner) tg(BOTS.office, 'sendMessage', { chat_id: state.owner, text: `База города пополнена из Google Диска: +${added.projects} проектов, +${added.quotes} цен/КП, +${added.events} событий, +${added.tasks} задач.` }).catch(() => {});
+  return added;
+}
+setTimeout(() => pullBook().catch((e) => console.error('book pull', e.message)), 20e3);
+setInterval(() => pullBook().catch((e) => console.error('book pull', e.message)), 3 * 3600e3);
+
 // morning report at 09:00 Bangkok time
 setInterval(async () => {
   const now = new Date(Date.now() + 7 * 3600 * 1000);
@@ -454,18 +490,7 @@ http.createServer(async (req, res) => {
   if (req.url.startsWith('/api/book') && req.method === 'POST') {
     const up = await body(req, 8e6);
     if (!up.tables) return json({ error: 'нужен файл истории (tables)' }, 400);
-    const book = load('projects-book.json', { tables: {}, imports: [] });
-    const KEY = { projects: 'id', quotes: 'uid', events: 'id', tasks: 'id', sources: 'id' };
-    const added = {};
-    for (const [t, k] of Object.entries(KEY)) {
-      const have = new Set((book.tables[t] ||= []).map((r) => r[k]));
-      added[t] = 0;
-      for (const r of up.tables[t] || []) if (r && r[k] && !have.has(r[k])) { book.tables[t].push(r); have.add(r[k]); added[t]++; }
-    }
-    book.imports.push(...(up.imports || []).slice(-3), { at: new Date().toISOString(), via: 'cabinet', added });
-    book.snapshot_date = up.snapshot_date || book.snapshot_date;
-    if (up.extras) book.extras = up.extras; // vessel specs and RFQ comparison: a snapshot, replaced as a whole
-    save('projects-book.json', book);
+    const added = mergeBook(up, 'cabinet');
     audit(actor, 'book.upload', '-', JSON.stringify(added));
     return json({ ok: true, added });
   }

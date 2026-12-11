@@ -42,6 +42,17 @@ if [ "$1" = "openai" ]; then
   printf 'OPENAI_API_KEY=%s\n' "$K" >> .env.new && mv .env.new .env
   echo "Ключ OpenAI сохранён."
 fi
+# add or replace the GitHub read token for the daily history-book pull:  curl ... | bash -s book
+if [ "$1" = "book" ]; then
+  while true; do
+    read -rp "Токен GitHub (начинается с github_pat_): " K < /dev/tty
+    K=$(printf '%s' "$K" | tr -d '[:space:]')
+    case "$K" in github_pat_*|ghp_*) break;; *) echo "Это не токен GitHub: он начинается с github_pat_. Скопируйте его целиком и вставьте ещё раз.";; esac
+  done
+  grep -v '^BOOK_GITHUB_TOKEN=' .env > .env.new || true
+  printf 'BOOK_GITHUB_TOKEN=%s\n' "$K" >> .env.new && mv .env.new .env
+  echo "Токен сохранён. База будет подтягиваться каждые 3 часа."
+fi
 bash setup.sh
 rm -f "$WORK/.env"
 echo
