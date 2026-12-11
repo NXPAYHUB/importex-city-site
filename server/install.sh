@@ -31,6 +31,17 @@ if [ "$1" = "key" ]; then
   printf 'ANTHROPIC_API_KEY=%s\n' "$K" >> .env.new && mv .env.new .env
   echo "Ключ обновлён."
 fi
+# add or replace the OpenAI key (ChatGPT cross-check):  curl ... | bash -s openai
+if [ "$1" = "openai" ]; then
+  while true; do
+    read -rp "Ключ API OpenAI (начинается с sk-): " K < /dev/tty
+    K=$(printf '%s' "$K" | tr -d '[:space:]')
+    case "$K" in sk-ant-*) echo "Это ключ Claude, а нужен ключ OpenAI (platform.openai.com).";; sk-*) break;; *) echo "Это не ключ OpenAI: он должен начинаться с sk-. Скопируйте ключ целиком и вставьте ещё раз.";; esac
+  done
+  grep -v '^OPENAI_API_KEY=' .env > .env.new || true
+  printf 'OPENAI_API_KEY=%s\n' "$K" >> .env.new && mv .env.new .env
+  echo "Ключ OpenAI сохранён."
+fi
 bash setup.sh
 rm -f "$WORK/.env"
 echo

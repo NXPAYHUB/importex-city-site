@@ -131,6 +131,34 @@ async function claude(system, messages) {
   return j.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n').trim();
 }
 
+// ChatGPT cross-check: when OPENAI_API_KEY is set, a second model reviews every agent answer to a task
+// (made-up prices, missing data, risks). The owner turns it off and on with /crosscheck.
+let gptModel = process.env.OPENAI_MODEL || '';
+const gptKey = () => { const k = (process.env.OPENAI_API_KEY || '').trim(); return /^sk-[\x21-\x7e]+$/.test(k) ? k : ''; };
+async function pickGptModel() {
+  if (gptModel || !gptKey()) return gptModel;
+  try {
+    const j = await fetch('https://api.openai.com/v1/models', { headers: { authorization: `Bearer ${gptKey()}` } }).then((r) => r.json());
+    const ok = (j.data || []).filter((m) => /^gpt-\d/.test(m.id) && !/audio|realtime|image|transcribe|tts|search|codex|nano|instruct|\d{4}-\d{2}-\d{2}/.test(m.id)).sort((a, b) => b.created - a.created);
+    gptModel = ok[0]?.id || '';
+  } catch { gptModel = ''; }
+  return gptModel;
+}
+async function gpt(system, user) {
+  const model = await pickGptModel();
+  if (!model) throw new Error('ключ OpenAI не подходит или нет доступной модели');
+  const j = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { authorization: `Bearer ${gptKey()}`, 'content-type': 'application/json' }, body: JSON.stringify({ model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }) }).then((r) => r.json());
+  if (j.error) throw new Error(j.error.message);
+  return (j.choices?.[0]?.message?.content || '').trim();
+}
+async function crossCheck(task, answer) {
+  if (!gptKey() || state.crosscheck === false || /^(Ошибка|Не получилось)/.test(answer)) return '';
+  try {
+    const r = await gpt('Ты второй проверяющий в компании Импортекс (суда из Китая, судовое снабжение). Тебе дают задачу и ответ сотрудника, которого готовил Claude. Коротко, по-русски, до 4 пунктов: фактические ошибки, выдуманные цены или сроки, чего не хватает, риски. Если замечаний нет, ответь одной фразой «Замечаний нет».', `Задача: ${task}\n\nОтвет:\n${answer}`);
+    return r ? `\n\n— Проверка ChatGPT: ${r}` : '';
+  } catch (e) { return `\n\n— Проверка ChatGPT не удалась: ${e.message}`; }
+}
+
 const allowed = (id) => id === state.owner || state.allowed.includes(id);
 const STATUS = { new: 'новая', work: 'в работе', review: 'на проверке', done: 'готово' };
 
@@ -181,6 +209,8 @@ async function groupFlow(msg, text) {
   // 3. the office checks and coaches, the department answers once
   const review = await claude(`${COMMON}\nТы руководитель AI-офиса и проверяешь работу отдела. Коротко (до 5 пунктов): что хорошо, чего не хватает, какой следующий шаг. Если всё готово, начни со слова «Принято».`, [{ role: 'user', content: `Задача: ${text}\n\nОтвет отдела ${BOTS[dept].name}:\n${work}` }]).catch((e) => `Ошибка проверки: ${e.message}`);
   await say('office', `${task.id} · проверка:\n${review}`, tid, agentById('office'));
+  const second = await crossCheck(text, work);
+  if (second) await say('office', `${task.id}${second.replace(/^\n\n— /, ' · ')}`, tid, agentById('office'));
   if (!/^принято/i.test(review.trim())) {
     const fix = await claude(persona(agent), [{ role: 'user', content: `Задача: ${text}\n\nТвой ответ:\n${work}\n\nЗамечания руководителя:\n${review}\n\nДополни ответ по замечаниям, кратко.` }]).catch((e) => `Ошибка: ${e.message}`);
     await say(dept, `${task.id} · доработал:\n${fix}`, tid, agent);
@@ -225,6 +255,12 @@ async function handle(botKey, bot, msg) {
     if (!state.cabinetKey) { state.cabinetKey = crypto.randomBytes(18).toString('base64url'); save('state.json', state); }
     const api = process.env.PUBLIC_URL || '';
     return tg(bot, 'sendMessage', { chat_id: chatId, text: api ? `Ваш личный кабинет AI-города (никому не пересылайте):\nhttps://nxpayhub.github.io/importex-city-site/?api=${encodeURIComponent(api)}&k=${state.cabinetKey}` : 'Кабинет ещё не настроен на сервере: выполните команду обновления.' });
+  }
+  if (text.startsWith('/crosscheck') && uid === state.owner) {
+    const arg = text.split(/\s+/)[1];
+    if (arg === 'off' || arg === 'on') { state.crosscheck = arg === 'on'; save('state.json', state); }
+    const model = await pickGptModel();
+    return tg(bot, 'sendMessage', { chat_id: chatId, text: !gptKey() ? 'Ключ OpenAI на сервере не найден. Добавьте его командой обновления с параметром openai.' : `Перекрёстная проверка ChatGPT: ${state.crosscheck === false ? 'выключена' : 'включена'}${model ? ` (модель ${model})` : ', но модель не найдена: проверьте ключ'}.\n/crosscheck on — включить, /crosscheck off — выключить.` });
   }
   if (text === '/accounts' && uid === state.owner) {
     const lines = Object.entries(accounts).map(([l, a]) => `${a.name}: логин ${l}${a.mustChange ? `, временный пароль ${a.temp}` : ', пароль уже свой'}`);
@@ -274,6 +310,7 @@ async function handle(botKey, bot, msg) {
   try { answer = await claude(persona(agent), h); } catch (e) { answer = `Не получилось ответить: ${e.message}`; }
   if (!agent.lead) answer = `${sig(agent)}:\n${answer}`;
   h.push({ role: 'assistant', content: answer });
+  if (task) answer += await crossCheck(text, answer);
   save('history.json', history);
   addLog(botKey, 'dm', sig(agent), answer, task?.id, agent.id);
   if (task) { task.status = 'review'; save('tasks.json', tasks); }
@@ -386,6 +423,7 @@ http.createServer(async (req, res) => {
     let answer;
     try { answer = await claude(persona(agent), h); } catch (e) { answer = `Ошибка: ${e.message}`; }
     h.push({ role: 'assistant', content: answer }); save('history.json', history);
+    answer += await crossCheck(text, answer);
     addLog(botKey, 'cabinet', sig(agent), answer, task.id, agent.id);
     task.status = 'review'; save('tasks.json', tasks);
     return json({ task: task.id, answer });
