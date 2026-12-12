@@ -743,7 +743,8 @@ function privateWords() {
   for (const q of b?.tables?.quotes || []) if (q.supplier && q.supplier.length >= 4) w.add(String(q.supplier).trim());
   for (const n of notes) for (const a of n.data?.amounts || []) if (a.counterparty && a.counterparty.length >= 4) w.add(a.counterparty);
   for (const x of ['IMPORTEX', 'EQUIT', 'CUMMINS', 'HITACHI']) w.delete(x); // brand and public engine makers are fine
-  return [...w];
+  // our own companies (also their legal names, e.g. as the seller in a quote) are public: requisites and signs in the city
+  return [...w].filter((x) => !/IMPORTEX|EQUIT|ИМПОРТЕКС|ЭКВИТ/.test(String(x).toUpperCase()));
 }
 const ping = (t, text) => t.reply ? send(t.reply.bot, t.reply.chat, `${t.id}: ${text}`, t.reply.thread).catch(() => {}) : null;
 let codeBusy = false; // one code task at a time (pump() holds the others in the queue)
