@@ -222,7 +222,7 @@
 
 ## 9. Выкладка и шаги в Telegram (только после согласования)
 
-**Статус на 12.12:** PR #2 слит в `main` 11.12 в 10:49 UTC. Был ли после этого запущен `install.sh`, из облака не проверить (сервер недоступен). Уточнение структуры и маршруты от 12.12 лежат в ветке `claude/project-thread-8qcuj2` и в `main` пока не попали. Для выкладки нужна та же последовательность: копия, проверка ENV, слияние нового PR, `install.sh`, проверка; после установки в `org.json → migrations.managers2` будет записано, что изменила миграция.
+**Статус на 12.12, 09:40 UTC:** в `main` слиты PR #2 (11.12, 10:49 UTC), PR #3 (12.12, 09:27 UTC, коммит слияния `adc5c3f`: оргструктура 12.12, маршруты, архив Telegram, клик по судам). GitHub Pages уже показывает новую сборку города. На сервере стоит версия PR #2: установка PR #3 12.12 получила устаревшую копию кода из кеша CDN, проверка это поймала, Никита откатил сервер из `/root/importex-backup-20261212-092615/data-20261212-092615.tgz` (сервис `active`). PR #4 меняет установку на скачивание по точному коммиту (разбор в шаге 4). Повторная выкладка — после слияния PR #4, по шагам ниже, с той же резервной копией.
 
 **Статус на 11.12, 10:38 UTC: не выложено.** На сервере старая версия (см. раздел 1). PR #2 не слит, `install.sh` не запускался. Ниже безопасный порядок. Каждый пункт Никита выполняет сам в консоли DigitalOcean и только после отдельного решения. Ни одна команда не выводит значения секретов.
 
@@ -241,12 +241,21 @@
    awk -F= '/^[A-Z_]+=/{print $1, (length($2)>0?"задан ("length($2)" симв.)":"ПУСТО")}' /opt/importex-core/.env
    ```
    Обязательны: `TG_OFFICE`, `TG_SHIPS`, `TG_EQUIT`, `ANTHROPIC_API_KEY`. По желанию: `OPENAI_API_KEY` (проверка ChatGPT), `BOOK_GITHUB_TOKEN` (загрузка базы раз в 3 часа), `CLAUDE_MODEL`, `OPENAI_MODEL`, `PUBLIC_URL`, `SITE_URL`, `BOOK_REF`. Новых ключей ветка не требует.
-3. Слияние PR #2 в `main` (Никита на GitHub). `install.sh` берёт код из `main`, поэтому до слияния он поставит старую версию. Вместе со слиянием на GitHub Pages публикуются новая сборка города и `reset.html`.
+3. Код в `main`: PR #3 (оргструктура 12.12, маршруты передачи, архив Telegram, клик по судам; уже слит, `adc5c3f`) и PR #4 (установка по точному коммиту; сливается перед выкладкой). Установщик берёт тот коммит `main`, который назовёт GitHub API на момент запуска, поэтому всё, что не слито, не установится. Перед установкой с самого сервера проверить свежесть (только чтение):
+   ```
+   SHA=$(curl -fsSL -H 'Accept: application/vnd.github.sha' https://api.github.com/repos/NXPAYHUB/importex-city-site/commits/main); echo "main=$SHA"; curl -fsSL "https://raw.githubusercontent.com/NXPAYHUB/importex-city-site/$SHA/server/bot.mjs" | grep -c project-notes; curl -fsSL "https://raw.githubusercontent.com/NXPAYHUB/importex-city-site/$SHA/server/install.sh" | grep -c IMPORTEX_REF
+   ```
+   Ожидается: `main=` с коммитом слияния PR #4, затем два числа больше 0.
 4. Установка по точному коммиту (с 12.12):
    ```
-   SHA=$(curl -fsSL -H 'Accept: application/vnd.github.sha' https://api.github.com/repos/NXPAYHUB/importex-city-site/commits/main) && echo "$SHA" && curl -fsSL "https://raw.githubusercontent.com/NXPAYHUB/importex-city-site/$SHA/server/install.sh" | IMPORTEX_REF=$SHA bash
+   SHA=$(curl -fsSL -H 'Accept: application/vnd.github.sha' https://api.github.com/repos/NXPAYHUB/importex-city-site/commits/main) \
+     && printf '%s' "$SHA" | grep -Eq '^[0-9a-f]{40}$' && echo "main=$SHA" \
+     && rm -f /root/importex-install.sh \
+     && curl -fsSL -o /root/importex-install.sh "https://raw.githubusercontent.com/NXPAYHUB/importex-city-site/$SHA/server/install.sh" \
+     && [ -s /root/importex-install.sh ] && grep -q IMPORTEX_REF /root/importex-install.sh && bash -n /root/importex-install.sh \
+     && IMPORTEX_REF=$SHA bash /root/importex-install.sh
    ```
-   Скрипт сохраняет `.env` и `data/`, скачивает все файлы по номеру коммита, проверяет их и только потом перезапускает службу `importex-bots`. В конце печатает «Установлена версия: <SHA>» и пишет его в `/opt/importex-core/VERSION`.
+   Сам установщик не подаётся в `bash` через трубу: он сначала целиком скачивается по номеру коммита в `/root/importex-install.sh`, проверяется (curl без ошибки, файл не пустой, это новый установщик, синтаксис bash) и только потом запускается с `IMPORTEX_REF=$SHA`. Если любая проверка не прошла, команда останавливается и ничего не запускает. Установщик сохраняет `.env` и `data/`, скачивает все файлы по номеру коммита, проверяет их и только потом перезапускает службу `importex-bots`. В конце печатает «Установлена версия: <SHA>» и пишет его в `/opt/importex-core/VERSION`.
    **Почему так (разбор 12.12).** Адрес `raw.githubusercontent.com/…/main/…` кешируется CDN GitHub на 5 минут, отдельно на каждом узле (`cache-control: max-age=300`). 12.12 PR #3 слили в 09:27:32 UTC, установку запустили через 1–3 минуты, и сервер в Сингапуре получил прежний main (версию PR #2), хотя из США уже отдавался новый. Проверка после установки это поймала (`new code: 0`, `managers2: None`), выполнен откат из `/root/importex-backup-20261212-092615`. Адрес с номером коммита не меняется, поэтому устаревшую копию по нему получить нельзя; номер берётся из `api.github.com`, который не кешируется. При ошибке API или загрузки скрипт останавливается до перезапуска службы. Тест: `node server/test/install.mjs`.
 5. Проверка работоспособности (сервер и API):
    ```
@@ -266,8 +275,8 @@
 
 **Подробности по шагам**
 
-1. Никита сливает PR #2 в `main`. Вместе с ним на GitHub Pages публикуются `reset.html` (статическая страница без данных) и новая сборка города с разделом «Команды» (без цен и названий проектов, проверено поиском).
-2. На сервере (консоль DigitalOcean): `curl -fsSL https://raw.githubusercontent.com/NXPAYHUB/importex-city-site/main/server/install.sh | bash`. `.env` и данные сохраняются. Новые ключи не нужны.
+1. Код попадает в `main` через PR (сейчас PR #3 и PR #4). Вместе со слиянием на GitHub Pages публикуется сборка города (без цен и названий проектов, проверено поиском).
+2. На сервере (консоль DigitalOcean): команда из шага 4 раздела 9.0 (скачать установщик по номеру коммита, проверить, запустить). `.env` и данные сохраняются. Новые ключи не нужны.
 3. После запуска автоматически: появятся `people.json`, `org.json`, `sync.json`, `resets.json`, `backup/`; из `accounts.json` удалятся временные пароли. Права и участники в Telegram не меняются.
 4. В Telegram — по шагам, каждый по отдельному решению Никиты:
    - каждый сотрудник пишет @importex_office_bot любое сообщение и получает свой ID → Никита: `/bind логин ID`;

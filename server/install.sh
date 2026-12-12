@@ -1,8 +1,14 @@
 #!/bin/bash
-# Importex AI office installer. Run on the server as root. The command takes the exact commit of main from the
-# GitHub API (not cached) and fetches this script by that commit, so no CDN copy of an older main can be installed:
-#   SHA=$(curl -fsSL -H 'Accept: application/vnd.github.sha' https://api.github.com/repos/NXPAYHUB/importex-city-site/commits/main) && echo "$SHA" && curl -fsSL "https://raw.githubusercontent.com/NXPAYHUB/importex-city-site/$SHA/server/install.sh" | IMPORTEX_REF=$SHA bash
-# The short form (… /main/server/install.sh | bash) also works: the script itself asks the API for the commit of main.
+# Importex AI office installer. Run on the server as root. Never pipe this script into bash: take the exact commit of
+# main from the GitHub API (not cached), download the script by that commit to a file, check it, then run it:
+#   SHA=$(curl -fsSL -H 'Accept: application/vnd.github.sha' https://api.github.com/repos/NXPAYHUB/importex-city-site/commits/main) \
+#     && printf '%s' "$SHA" | grep -Eq '^[0-9a-f]{40}$' && echo "main=$SHA" \
+#     && rm -f /root/importex-install.sh \
+#     && curl -fsSL -o /root/importex-install.sh "https://raw.githubusercontent.com/NXPAYHUB/importex-city-site/$SHA/server/install.sh" \
+#     && [ -s /root/importex-install.sh ] && grep -q IMPORTEX_REF /root/importex-install.sh && bash -n /root/importex-install.sh \
+#     && IMPORTEX_REF=$SHA bash /root/importex-install.sh
+# (the same command is in docs/BOTS_AUDIT.md, section 9.0, step 4; server/test/install.mjs runs it against stubs).
+# Run without IMPORTEX_REF, the script asks the API for the commit of main itself.
 # Every file is downloaded by the commit id (an address that never changes) and checked BEFORE the service is touched;
 # on any API or download error the script stops and the running bots stay as they are.
 set -e
@@ -43,7 +49,7 @@ if [ ! -f "$CORE/.env" ]; then
 else
   cp "$CORE/.env" .env
 fi
-# re-enter only the Claude key:  curl ... | bash -s key
+# re-enter only the Claude key:  IMPORTEX_REF=$SHA bash /root/importex-install.sh key  (after the download and checks above)
 if [ "$1" = "key" ]; then
   while true; do
     read -rp "Ключ API Claude (начинается с sk-ant-): " K < /dev/tty
@@ -54,7 +60,7 @@ if [ "$1" = "key" ]; then
   printf 'ANTHROPIC_API_KEY=%s\n' "$K" >> .env.new && mv .env.new .env
   echo "Ключ обновлён."
 fi
-# add or replace the OpenAI key (ChatGPT cross-check):  curl ... | bash -s openai
+# add or replace the OpenAI key (ChatGPT cross-check):  IMPORTEX_REF=$SHA bash /root/importex-install.sh openai  (after the download and checks above)
 if [ "$1" = "openai" ]; then
   while true; do
     read -rp "Ключ API OpenAI (начинается с sk-): " K < /dev/tty
@@ -65,7 +71,7 @@ if [ "$1" = "openai" ]; then
   printf 'OPENAI_API_KEY=%s\n' "$K" >> .env.new && mv .env.new .env
   echo "Ключ OpenAI сохранён."
 fi
-# add or replace the GitHub read token for the daily history-book pull:  curl ... | bash -s book
+# add or replace the GitHub read token for the daily history-book pull:  IMPORTEX_REF=$SHA bash /root/importex-install.sh book  (after the download and checks above)
 if [ "$1" = "book" ]; then
   while true; do
     read -rp "Токен GitHub (начинается с github_pat_): " K < /dev/tty
