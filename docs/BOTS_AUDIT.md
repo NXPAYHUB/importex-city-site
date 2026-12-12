@@ -242,7 +242,12 @@
    ```
    Обязательны: `TG_OFFICE`, `TG_SHIPS`, `TG_EQUIT`, `ANTHROPIC_API_KEY`. По желанию: `OPENAI_API_KEY` (проверка ChatGPT), `BOOK_GITHUB_TOKEN` (загрузка базы раз в 3 часа), `CLAUDE_MODEL`, `OPENAI_MODEL`, `PUBLIC_URL`, `SITE_URL`, `BOOK_REF`. Новых ключей ветка не требует.
 3. Слияние PR #2 в `main` (Никита на GitHub). `install.sh` берёт код из `main`, поэтому до слияния он поставит старую версию. Вместе со слиянием на GitHub Pages публикуются новая сборка города и `reset.html`.
-4. Установка: `curl -fsSL https://raw.githubusercontent.com/NXPAYHUB/importex-city-site/main/server/install.sh | bash`. Скрипт сохраняет `.env` и `data/`, а затем перезапускает службу `importex-bots`.
+4. Установка по точному коммиту (с 12.12):
+   ```
+   SHA=$(curl -fsSL -H 'Accept: application/vnd.github.sha' https://api.github.com/repos/NXPAYHUB/importex-city-site/commits/main) && echo "$SHA" && curl -fsSL "https://raw.githubusercontent.com/NXPAYHUB/importex-city-site/$SHA/server/install.sh" | IMPORTEX_REF=$SHA bash
+   ```
+   Скрипт сохраняет `.env` и `data/`, скачивает все файлы по номеру коммита, проверяет их и только потом перезапускает службу `importex-bots`. В конце печатает «Установлена версия: <SHA>» и пишет его в `/opt/importex-core/VERSION`.
+   **Почему так (разбор 12.12).** Адрес `raw.githubusercontent.com/…/main/…` кешируется CDN GitHub на 5 минут, отдельно на каждом узле (`cache-control: max-age=300`). 12.12 PR #3 слили в 09:27:32 UTC, установку запустили через 1–3 минуты, и сервер в Сингапуре получил прежний main (версию PR #2), хотя из США уже отдавался новый. Проверка после установки это поймала (`new code: 0`, `managers2: None`), выполнен откат из `/root/importex-backup-20261212-092615`. Адрес с номером коммита не меняется, поэтому устаревшую копию по нему получить нельзя; номер берётся из `api.github.com`, который не кешируется. При ошибке API или загрузки скрипт останавливается до перезапуска службы. Тест: `node server/test/install.mjs`.
 5. Проверка работоспособности (сервер и API):
    ```
    systemctl is-active importex-bots
