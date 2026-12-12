@@ -5,12 +5,13 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 
-export async function startBot() {
+export async function startBot(seed = {}) {
   const here = path.dirname(new URL(import.meta.url).pathname);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'importex-bot-'));
   fs.copyFileSync(path.join(here, '..', 'bot.mjs'), path.join(dir, 'bot.mjs'));
   fs.writeFileSync(path.join(dir, '.env'), 'TG_OFFICE=o\nTG_SHIPS=s\nTG_EQUIT=e\nANTHROPIC_API_KEY=sk-ant-test\nBOOK_GITHUB_TOKEN=github_pat_test\nOPENAI_API_KEY=sk-test-openai\n');
   fs.mkdirSync(path.join(dir, 'data'));
+  for (const [f, v] of Object.entries(seed)) fs.writeFileSync(path.join(dir, 'data', f), JSON.stringify(v));
   fs.writeFileSync(path.join(dir, 'data', 'state.json'), JSON.stringify({ owner: 1, allowed: [], offsets: {}, cabinetKey: 'k', group: -100, topics: {} }));
   fs.writeFileSync(path.join(dir, 'data', 'accounts.json'), JSON.stringify({ nikita: { name: 'Никита', temp: 'old-temp', salt: 's', hash: 'h', mustChange: true } }));
 
@@ -43,7 +44,10 @@ export async function startBot() {
     if (url.includes('api.openai.com')) { gptCalls.push(JSON.parse(opt.body).messages.at(-1).content); return J({ choices: [{ message: { content: 'Замечаний нет' } }] }); }
     if (url.includes('api.github.com') && url.includes('/commits')) return J([{ sha: 'abcdef1234567', commit: { committer: { date: '2026-12-11T05:00:00Z' }, message: 'Импорт из Google Диска 11.12: +2' } }]);
     if (url.includes('api.github.com')) return J({ tables: {
-      projects: [{ id: 'filters', title: 'Фильтры двигателя Cummins', status: 'КП', price_history: 'CNY 500 за комплект', source: 'xlsx', source_date: '2026-12-01' }],
+      projects: [{ id: 'filters', title: 'Фильтры двигателя Cummins', status: 'КП', price_history: 'CNY 500 за комплект', source: 'xlsx', source_date: '2026-12-01' },
+        // test records only: the id of the crane in the 3D port, a made-up title; and a made-up named project for the archive
+        { id: 'crane-mamont', title: 'Плавкран (тестовая запись) / 2,400 т', status: 'В работе', source: 'xlsx', source_date: '2026-12-10' },
+        { id: 'crane-kasatka', title: 'Плавкран KASATKA (тест)', status: 'В работе', source: 'xlsx', source_date: '2026-12-10' }],
       quotes: [{ uid: 'q1', project_id: 'filters', position: 'фильтры двигателя', amount: 500, currency: 'CNY', source: 'xlsx', date: '2026-11-20' }],
       events: [{ id: 'e1', project_id: 'filters', title: 'оплата', cost: 'USD 100' }] }, imports: [{ file: 'chat.txt', at: '2026-12-11T04:50:00' }] });
     throw new Error('unexpected request ' + url);

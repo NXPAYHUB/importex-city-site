@@ -105,14 +105,16 @@ const personByTg = (uid) => Object.entries(people).find(([, p]) => p.tg === uid)
 // manager receives its reports and digests (null = the owner). Only facts from the brief are filled in;
 // everything else stays null until the owner sets it with /setmanager and /setdir.
 const ROOT = 'nikita'; // the owner (/start in the office bot), sees every branch
-// facts confirmed by Nikita (11.12.2026): Vyacheslav runs supply on the Russian side (intake of requests, coordination);
-// Emilia works under him in China (supplier search, purchasing of spare parts and details, requests)
-const PEOPLE_FACTS = { nikita: 'владелец, Китай и управление', vyacheslav: 'главный по снабжению со стороны России («Альянс»): приём заявок и координация', larisa: 'главный бухгалтер', emilia: 'снабжение в Китае: поиск поставщиков, закупка запчастей и деталей, заявки', slava: 'сотрудник в Китае', vitya: 'сотрудник в Китае' };
-const OLD_FACTS = { vyacheslav: 'Россия, «Альянс»', emilia: 'поиск поставщиков' };
-const PEOPLE_MANAGERS = { emilia: 'vyacheslav' };
+// facts confirmed by Nikita (12.12.2026): Vyacheslav is the Russian side of supply, takes requests from Russia and
+// hands them to Nikita; Emilia does suppliers and purchasing in China; Larisa is the accountant in Russia.
+// Vyacheslav and Emilia report to Nikita. Other heads of departments are not appointed.
+const PEOPLE_FACTS = { nikita: 'владелец, Китай и управление; заявки из Китая ведёт вместе с Эмилией', vyacheslav: 'снабжение, российская сторона («Альянс»): принимает заявки из РФ и передаёт Никите', larisa: 'бухгалтер в РФ: бухгалтерская обработка КП', emilia: 'поставщики и закупки в Китае (запчасти, детали), заявки из Китая вместе с Никитой', slava: 'сотрудник в Китае', vitya: 'сотрудник в Китае' };
+// earlier default notes, replaced only while a person still has one of them (an owner's own text is kept)
+const OLD_FACTS = { nikita: ['владелец, Китай и управление'], vyacheslav: ['Россия, «Альянс»', 'главный по снабжению со стороны России («Альянс»): приём заявок и координация'], larisa: ['главный бухгалтер'], emilia: ['поиск поставщиков', 'снабжение в Китае: поиск поставщиков, закупка запчастей и деталей, заявки'] };
+const PEOPLE_MANAGERS = { vyacheslav: 'nikita', emilia: 'nikita' };
 for (const [l, p] of Object.entries(people)) {
   if (!('manager' in p)) p.manager = PEOPLE_MANAGERS[l] || null;
-  if (!p.note || p.note === OLD_FACTS[l]) p.note = PEOPLE_FACTS[l] || '';
+  if (!p.note || (OLD_FACTS[l] || []).includes(p.note)) p.note = PEOPLE_FACTS[l] || '';
 }
 save('people.json', people);
 const DEFAULT_DIRECTIONS = {
@@ -137,10 +139,27 @@ if (!org.migrations.supply) {
   if (people.emilia && !people.emilia.manager) people.emilia.manager = 'vyacheslav';
   org.migrations.supply = new Date().toISOString(); save('people.json', people);
 }
+// once (12.12.2026): Vyacheslav and Emilia report to Nikita. Changes only empty values and the value an earlier default
+// of this code put there (Emilia → Vyacheslav); a manager the owner set by hand is kept. Equit stays under Vyacheslav.
+if (!org.migrations.managers2) {
+  const changed = [];
+  if (people.vyacheslav && !people.vyacheslav.manager) { people.vyacheslav.manager = 'nikita'; changed.push('vyacheslav→nikita'); }
+  if (people.emilia && (!people.emilia.manager || people.emilia.manager === 'vyacheslav')) { people.emilia.manager = 'nikita'; changed.push('emilia→nikita'); }
+  org.migrations.managers2 = `${new Date().toISOString()} ${changed.join(', ') || 'без изменений'}`; save('people.json', people);
+}
 if (!org.migrations.prices) {
   for (const l of ['nikita', 'vyacheslav', 'emilia', 'larisa']) if (people[l] && !people[l].spaces.includes('prices')) people[l].spaces.push('prices');
   org.migrations.prices = new Date().toISOString(); save('people.json', people);
 }
+// sequential hand-offs (12.12.2026, Nikita): who gets the result first and to whom it goes next. Each stage is a list
+// of people who hold the task together; /pass T-… moves it to the next stage. Configurable in data/org.json → routes.
+const DEFAULT_ROUTES = {
+  ru: { name: 'Заявка из РФ', stages: [['vyacheslav'], ['nikita']] },
+  cn: { name: 'Заявка из Китая', stages: [['nikita', 'emilia'], ['vyacheslav']] },
+  kp: { name: 'КП', stages: [['vyacheslav'], ['nikita'], ['larisa']], from: ['nikita', 'vyacheslav'] }
+};
+org.routes ||= {};
+for (const [k, r] of Object.entries(DEFAULT_ROUTES)) org.routes[k] ||= r;
 save('org.json', org);
 // unnamed lead roles for the new directions: AI roles, not people; the owner names them with /hire if wanted
 const DEFAULT_ROLES = [
@@ -155,6 +174,23 @@ save('agents.json', roster);
 const DIRS = () => org.directions;
 const dirManager = (dir) => DIRS()[dir]?.manager || ROOT;
 const dirStaff = (dir) => (DIRS()[dir]?.staff || []).filter((l) => people[l]);
+// which hand-off route a new task follows: an explicit tag wins (#рф, #китай, #кп); a КП from Nikita or Vyacheslav
+// goes by the КП route; supply (equit) work from Vyacheslav is a request from Russia, from the China side a request from China
+const CHINA_SIDE = ['nikita', 'emilia', 'slava', 'vitya'];
+function pickRoute(text, login, direction) {
+  const R = org.routes || {};
+  const tag = /#(рф|россия|ru)\b/i.test(text) ? 'ru' : /#(китай|кнр|cn)\b/i.test(text) ? 'cn' : /#(кп|kp)\b/i.test(text) ? 'kp' : null;
+  if (tag && R[tag]) return tag;
+  if (R.kp && /(^|[^а-яё])кп([^а-яё]|$)|коммерческ\S* предложени/i.test(text) && (R.kp.from || []).includes(login)) return 'kp';
+  if (direction === 'equit' && login === 'vyacheslav' && R.ru) return 'ru';
+  if (direction === 'equit' && CHINA_SIDE.includes(login) && R.cn) return 'cn';
+  return null;
+}
+const routeStages = (t) => t.route?.stages || org.routes?.[t.route?.key]?.stages || []; // the task keeps the stages it started with
+const stageHolders = (t, i = t.route?.stage) => (routeStages(t)[i] || []).filter((l) => people[l]);
+const routeText = (t) => routeStages(t).map((st, i) => { const n = st.map(pname).join(' + '); return i === t.route.stage ? `[${n}]` : n; }).join(' → ');
+// people of the stages the task has already reached (they keep seeing it after passing it on)
+const routeReached = (t) => (t.route ? routeStages(t).slice(0, t.route.stage + 1).flat() : []);
 const pname = (l) => people[l]?.name || l;
 // the human managers above a person, nearest first
 function chainUp(login) {
@@ -177,6 +213,7 @@ function canView(login, t) {
   if (t.v !== 2 || login === ROOT) return true; // tasks from before the org structure stay visible as they were
   if (t.requester === login || t.owner === login) return true;
   if (t.requester && chainUp(t.requester).includes(login)) return true;
+  if (routeReached(t).includes(login)) return true;
   const m = dirManager(t.direction);
   return m === login || chainUp(m).includes(login) || dirStaff(t.direction).includes(login);
 }
@@ -356,6 +393,51 @@ const RESULT_RULES = `Формат ответа, заголовки строго
 
 // the parts of the history book that match the task, with their sources and dates, so the agent can cite them
 // prices are added only for a requester with the «prices» space; the result says whether private prices went in
+// ---------- project archive from Telegram (data/project-notes.json, append-only) ----------
+// A message is linked to a project only by a name that is really in the book (a Latin name from the project title,
+// e.g. MAMONT, also written in Cyrillic with any ending: «Мамонт», «Мамонту»), by an alias from
+// data/project-aliases.json ({ "project-id": ["alias", …] }) or by the project id itself; never by a guess of the model.
+// The bot's answer to such a message is stored next to it and marked as an answer, not a fact.
+// The original text, date, author or bot and the source are kept as they are; nothing is sent anywhere.
+// Only what the bot already receives is archived; group rights and members are not touched.
+const TRANSLIT = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'kh', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya' };
+const lat = (x) => String(x || '').toLowerCase().replace(/[а-яё]/g, (c) => TRANSLIT[c] ?? c);
+const notes = load('project-notes.json', []);
+function projectAliases(p, extra = {}) {
+  const own = (String(p.title || '').match(/\b[A-Z][A-Z0-9-]{3,}\b/g) || []).filter((w) => !/^(EXW|FOB|CIF|CFR|DAP|DDP|FCA|USD|CNY|RMB|EUR|RUB|LCT|IMO)$/.test(w));
+  return [...new Set([...own, ...(p.aliases || []), ...(extra[p.id] || [])].map(lat).filter((a) => a.length >= 4))];
+}
+function findProjects(text) {
+  const b = load('projects-book.json', null);
+  if (!b?.tables?.projects) return [];
+  const extra = load('project-aliases.json', {});
+  const raw = String(text), words = lat(raw).match(/[a-z0-9]+/g) || [];
+  const out = [];
+  for (const p of b.tables.projects) {
+    if (raw.includes(p.id)) { out.push({ id: p.id, link: `id ${p.id} в тексте` }); continue; }
+    // Russian endings: «Мамонту» → mamontu starts with mamont; «Касатке» → the stem without the last vowel (kasatk)
+    const a = projectAliases(p, extra).find((x) => { const stem = x.length > 4 ? x.replace(/[aeiouy]$/, '') : x; return words.some((w) => w.startsWith(stem) && w.length - stem.length <= 3); });
+    if (a) out.push({ id: p.id, link: `имя «${a.toUpperCase()}» в тексте` });
+  }
+  return out;
+}
+function addNote(n) {
+  const note = { id: `N-${Date.now().toString(36)}-${notes.length}`, source: 'telegram', ...n, text: String(n.text).slice(0, 8000), private: MONEY.test(n.text) ? 'prices' : null };
+  notes.push(note); save('project-notes.json', notes);
+  return note;
+}
+// who may read a note: the owner; amounts only with «Цены и КП»; the rest for everyone signed in
+const noteVisible = (login, n) => login === 'owner' || ((!n.space || hasSpace(login, n.space)) && (!n.private || hasSpace(login, n.private)));
+// projects: link to these (the bot's answer to a linked message); otherwise find names in the text
+function archiveMessage({ text, author, login, bot, where, kind = 'message', task, space, projects }) {
+  if (state.archive === false || space || !text) return [];
+  const found = projects ? projects.map((p) => ({ id: p.id, link: 'ответ на сообщение о проекте' })) : findProjects(text);
+  for (const p of found) addNote({ project: p.id, text, at: new Date().toISOString(), author, login: login || null, bot, where, kind, task: task || null, link: p.link });
+  return found;
+}
+const topicOf = (w) => Object.entries(state.topics || {}).find(([, id]) => id === w.thread)?.[0];
+const whereOf = (w) => (w.chat === state.group ? `группа «Офис Импортекс»${topicOf(w) ? `, тема «${TOPICS[topicOf(w)]}»` : ''}` : w.chat < 0 ? 'группа Telegram' : 'личка с ботом');
+
 function bookContext(text, space, login) {
   if (space) return ''; // closed spaces do not mix in the shared book
   const withPrices = !!login && hasSpace(login, 'prices');
@@ -363,14 +445,17 @@ function bookContext(text, space, login) {
   if (!b?.tables) return '';
   const words = (String(text).toLowerCase().match(/[\p{L}\d-]{4,}/gu) || []).filter((w) => !/^(нужно|надо|можно|пожалуйста|сделай|подготовь|какой|какая|какие|сколько|когда|который)$/.test(w));
   const hit = (s) => { s = String(s || '').toLowerCase(); return words.filter((w) => s.includes(w)).length; };
-  const found = (b.tables.projects || []).map((p) => [hit(`${p.id} ${p.title} ${p.summary} ${p.participants} ${p.direction} ${p.region}`), p]).filter(([n]) => n > 0).sort((a, z) => z[0] - a[0]).slice(0, 5).map(([, p]) => p);
+  const strong = new Set(findProjects(text).map((p) => p.id)); // named projects (also «Мамонт» for MAMONT) come first
+  const found = (b.tables.projects || []).map((p) => [hit(`${p.id} ${p.title} ${p.summary} ${p.participants} ${p.direction} ${p.region}`) + (strong.has(p.id) ? 100 : 0), p]).filter(([n]) => n > 0).sort((a, z) => z[0] - a[0]).slice(0, 5).map(([, p]) => p);
   if (!found.length) return '';
+  const tg = notes.filter((n) => found.some((p) => p.id === n.project) && n.kind !== 'answer' && noteVisible(login || 'nobody', n)).slice(-8);
   const ids = new Set(found.map((p) => p.id));
   const quotes = withPrices ? (b.tables.quotes || []).filter((q) => ids.has(q.project_id)).slice(0, 25) : [];
   const cut = (s, n = 160) => String(s ?? '').slice(0, n);
   return `\n\nКнига истории (сервер, срез ${b.snapshot_date || '?'}), найдено по задаче:\n`
     + found.map((p) => `• ${cut(p.title, 80)} [${p.id}]: ${cut(p.status)}; дальше: ${cut(p.next_action)} (источник: ${cut(p.source, 80) || '?'}, ${p.source_date || p.imported_at || 'дата ?'})`).join('\n')
     + (withPrices ? '' : '\nЦены и КП скрыты: у сотрудника нет доступа к ценам. Цен не называй, предложи запросить их у руководителя.')
+    + (tg.length ? '\nАрхив Telegram по этим проектам (дословно; это сообщения людей, а не проверенные факты):\n' + tg.map((n) => `• ${n.project} · ${bkk(n.at)} · ${n.author}: ${cut(n.text, 300)}`).join('\n') : '')
     + (quotes.length ? '\nЦены и КП:\n' + quotes.map((q) => `• ${q.project_id}: ${cut(q.position || q.kind, 100)}: ${q.amount ?? '?'} ${q.currency || ''}${q.unit ? '/' + q.unit : ''}; ${cut(q.supplier, 60)}; ${cut(q.status, 60)} (источник: ${cut(q.source, 80) || '?'}, дата ${q.date || q.imported_at || '?'})`).join('\n') : '');
 }
 
@@ -404,6 +489,7 @@ async function send(botKey, chatId, text, threadId) {
 // Every incoming request from a person: DM to any bot, the shared office group or a closed group.
 // where = { bot, chat, thread }: the report goes back to the same place.
 async function intake({ text, login, who, uid, where, hintTopic, space }) {
+  const linked = archiveMessage({ text, author: who, login, bot: where.bot, where: whereOf(where), space });
   const r = await route(text, hintTopic);
   const hkey = login ? `person:${login}` : `${where.bot}:${where.chat}`;
   // in groups people also talk to each other: only work requests become tasks, small talk gets no answer
@@ -415,6 +501,7 @@ async function intake({ text, login, who, uid, where, hintTopic, space }) {
     let answer;
     try { answer = await claude(login ? assistantPrompt(login) : persona(agentById(where.bot)), h, { login }); } catch (e) { answer = `Не получилось ответить: ${e.message}`; }
     h.push({ role: 'assistant', content: answer }); save('history.json', history);
+    if (linked.length) archiveMessage({ text: answer, author: login ? `ассистент ${pname(login)} (бот)` : `${BOTS[where.bot]?.name || where.bot} (бот)`, bot: where.bot, where: whereOf(where), kind: 'answer', projects: linked });
     addLog(where.bot, 'dm', who, text, null, null, login || `chat:${where.chat}`); // personal: only this person sees it
     return send(where.bot, where.chat, answer, where.thread);
   }
@@ -426,11 +513,12 @@ async function intake({ text, login, who, uid, where, hintTopic, space }) {
   }
   space ||= dir.space || null; // e.g. accounting work is closed even when asked in a DM
   const bot = BOTS[dir.bot] ? dir.bot : 'office';
-  const t = newTask(bot, text, who, { v: 2, text: text.slice(0, 4000), brief: r.brief, topic: space ? null : r.topic, direction: r.direction, requester: login, owner: login, requesterTg: uid, space, reply: where, company: BOTS[bot].company || 'Импортекс' });
+  const rk = login ? pickRoute(text, login, r.direction) : null;
+  const t = newTask(bot, text, who, { v: 2, text: text.slice(0, 4000), brief: r.brief, topic: space ? null : r.topic, direction: r.direction, requester: login, owner: login, requesterTg: uid, space, reply: where, company: BOTS[bot].company || 'Импортекс', ...(linked.length ? { projects: linked.map((p) => p.id) } : {}), ...(rk ? { route: { key: rk, stage: 0, stages: JSON.parse(JSON.stringify(org.routes[rk].stages)), log: [] } } : {}) });
   if (login) { const h = (history[hkey] ||= []); h.push({ role: 'user', content: text }, { role: 'assistant', content: `Поставил задачу ${t.id} в очередь: ${r.brief}` }); while (h.length > 20) h.shift(); save('history.json', history); }
   addLog(bot, space ? 'closed' : where.chat === state.group ? 'group' : 'dm', who, text, t.id);
   setStatus(t, 'queued', login ? `ассистент ${pname(login)}` : 'координатор');
-  await send(where.bot, where.chat, `${t.id} принята. Направление: ${dir.name}${space ? ` (закрыто: ${SPACES[space]})` : ''}. Руководитель направления: ${pname(dirManager(r.direction))}. В очереди: ${tasks.filter((x) => x.status === 'queued').length}. Отчёт придёт сюда.`, where.thread).catch(() => {});
+  await send(where.bot, where.chat, `${t.id} принята. Направление: ${dir.name}${space ? ` (закрыто: ${SPACES[space]})` : ''}. Руководитель направления: ${pname(dirManager(r.direction))}.${t.route ? ` Маршрут «${org.routes[t.route.key].name}»: ${routeText(t)}.` : ''} В очереди: ${tasks.filter((x) => x.status === 'queued').length}. Отчёт придёт сюда.`, where.thread).catch(() => {});
   pump();
 }
 
@@ -477,11 +565,13 @@ async function work(t) {
   t.result = { text: res.slice(0, 8000), summary, at: new Date().toISOString(), agent: agent.id, lead: lead.id, check: second.replace(/^\n\n— /, '') || null, reviewed: /^принято/i.test(review.trim()) ? 'с первого раза' : 'после замечаний' };
   setStatus(t, t.external ? 'approval' : 'review', sig(lead));
   addLog(t.bot, t.space ? 'closed' : 'dm', sig(agent), res, t.id, agent.id);
+  if (t.projects?.length) archiveMessage({ text: res, author: `${sig(agent)} (бот)`, bot: t.bot, where: t.reply ? whereOf(t.reply) : 'кабинет', kind: 'answer', task: t.id, space: t.space, projects: t.projects.map((id) => ({ id })) });
   const tail = t.external
-    ? `\n\nВ задаче есть внешнее действие. Ничего не отправлено: проверьте черновик и отправьте сами. Закрыть: /done ${t.id}`
-    : `\n\nЗакрыть: /done ${t.id}`;
+    ? `\n\nВ задаче есть внешнее действие. Ничего не отправлено: проверьте черновик и отправьте сами.${t.route ? '' : ` Закрыть: /done ${t.id}`}`
+    : t.route ? '' : `\n\nЗакрыть: /done ${t.id}`;
   const report = `${t.id} · ${t.chain.join(' → ')}\n${res}${second}${tail}`;
-  if (t.reply) await send(t.reply.bot, t.reply.chat, report, t.reply.thread).catch((e) => console.error('report', e.message));
+  const toRequester = t.route ? (stageHolders(t).includes(t.requester) ? routedReport(t, report) : `${report}\n\nМаршрут «${org.routes[t.route.key]?.name || t.route.key}»: ${routeText(t)}. Отчёт передан этапу: ${stageHolders(t).map(pname).join(' + ')}.`) : report;
+  if (t.reply) await send(t.reply.bot, t.reply.chat, toRequester, t.reply.thread).catch((e) => console.error('report', e.message));
   // reports go up: the responsible person (if reassigned) gets the full report; the direction manager and the
   // requester's own manager get a one-line summary; the full text stays in /branch and the cabinet
   const delivered = new Set([t.reply?.chat]);
@@ -492,11 +582,33 @@ async function work(t) {
     await send('office', id, text).catch(() => {});
   };
   if (t.owner && t.owner !== t.requester) await notify(t.owner, report);
+  // a routed task: the full report goes to the people of the current stage, who pass it on with /pass
+  if (t.route) for (const l of stageHolders(t)) await notify(l, routedReport(t, report));
   const line = `${t.id} · ${dir.name} · ${STATUS[t.status]}\nОт: ${t.from}. Исполнитель: ${sig(agent)}.\nИтог: ${summary}\nПодробно: /branch ${t.id}`;
   await notify(dirManager(dirKey), line);
   for (const l of dirStaff(dirKey)) await notify(l, line);
   if (t.requester && people[t.requester]?.manager) await notify(people[t.requester].manager, line);
   if (t.external) await notify(ROOT, `${t.id} ждёт подтверждения (внешнее действие): ${t.title}\nПодробно: /branch ${t.id}`);
+}
+
+function routedReport(t, report) {
+  const last = t.route.stage >= routeStages(t).length - 1;
+  const next = last ? '' : stageHolders(t, t.route.stage + 1).map(pname).join(' + ');
+  return `${report}\n\nМаршрут «${org.routes[t.route.key]?.name || t.route.key}»: ${routeText(t)}.\n${last ? `Это последний этап. Закрыть: /done ${t.id}` : `Передать дальше (${next}): /pass ${t.id} комментарий`}`;
+}
+// /pass: the current stage hands the task to the next one; only a person of the current stage (or the owner) can do it
+async function passTask(t, by, comment) {
+  const from = stageHolders(t).map(pname).join(' + ');
+  t.route.log.push({ t: new Date().toISOString(), from: t.route.stage, by, comment: comment || '' });
+  t.route.stage += 1;
+  setStatus(t, t.status === 'approval' ? 'approval' : 'review', `${pname(by)}: передано (${routeText(t)})`);
+  audit('Telegram', 'task.pass', t.id, `${from} → ${stageHolders(t).map(pname).join(' + ')}${comment ? `: ${comment}` : ''}`);
+  const report = `${t.id} передано от ${pname(by)}${comment ? `: «${comment}»` : ''}.\n${t.id} · ${(t.chain || []).join(' → ')}\n${t.result?.text || t.text}`;
+  for (const l of stageHolders(t)) {
+    const id = people[l]?.tg;
+    if (id && l !== by) await send('office', id, routedReport(t, report)).catch(() => {});
+  }
+  if (t.reply && t.requester !== by) await send(t.reply.bot, t.reply.chat, `${t.id}: передано дальше — ${routeText(t)}.`, t.reply.thread).catch(() => {});
 }
 
 // ---------- views of the org tree, branches and reports (Telegram /org /branch /summary and GET /api/org) ----------
@@ -506,6 +618,7 @@ function taskCard(t) {
   const a = agentById(t.agent);
   return [`${t.id} · ${STATUS[t.status] || t.status}`, `Задача: ${t.text || t.title}`, `От: ${t.from}${t.owner && t.owner !== t.requester ? `; ответственный: ${pname(t.owner)}` : ''}`,
     t.direction ? `Направление: ${DIRS()[t.direction]?.name}; руководитель: ${pname(dirManager(t.direction))}` : '', t.chain ? `Цепочка: ${t.chain.join(' → ')}` : a ? `Исполнитель: ${sig(a)}` : '',
+    t.route ? `Маршрут «${org.routes[t.route.key]?.name || t.route.key}»: ${routeText(t)}` : '',
     (t.history || []).slice(-6).map((h) => `  ${bkk(h.t)} · ${STATUS[h.status] || h.status} · ${h.by}`).join('\n'),
     t.result ? `\nОтчёт (${bkk(t.result.at)}, проверка: ${t.result.reviewed}):\n${t.result.text}${t.result.check ? `\n\nПроверка ChatGPT: ${t.result.check}` : ''}` : ''].filter(Boolean).join('\n');
 }
@@ -785,9 +898,41 @@ async function handle(botKey, bot, msg) {
     const lines = vis.slice(-15).reverse().map(taskLine);
     return send(botKey, chatId, `Задач: ${vis.length}, открытых: ${open.length}\n\n${lines.join('\n') || 'Пока задач нет.'}${text === '/my' ? '' : '\n\nТолько свои: /my'}`);
   }
+  // project archive: /note проект текст (explicit), /notes проект (last records), /archive on|off (owner)
+  if (/^\/archive\b/.test(text) && isOwner) {
+    const v = text.split(/\s+/)[1];
+    if (v === 'on' || v === 'off') { state.archive = v === 'on'; save('state.json', state); audit('Telegram', 'archive', v, ''); }
+    return send(botKey, chatId, `Архив Telegram по проектам: ${state.archive === false ? 'выключен' : 'включён'}. Записей: ${notes.length}. Сохраняются сообщения, где проект назван по имени из книги (или id), и ответы бота на них; закрытые пространства не сохраняются. /archive on|off`);
+  }
+  if (/^\/notes?\b/.test(text)) {
+    const [cmd, key, ...rest] = text.split(/\s+/);
+    if (!me && !isOwner) return send(botKey, chatId, 'Архив доступен после привязки Telegram владельцем (/bind).');
+    const b = load('projects-book.json', null);
+    const p = key && ((b?.tables?.projects || []).find((x) => x.id === key) || (findProjects(key)[0] && b.tables.projects.find((x) => x.id === findProjects(key)[0].id)));
+    if (!p) return send(botKey, chatId, `Не нашёл проект «${key || ''}» в книге истории. Формат: ${cmd === '/note' ? '/note проект текст' : '/notes проект'} (имя из названия, например латиницей или кириллицей, или id).`);
+    if (cmd === '/note') {
+      if (!rest.length) return send(botKey, chatId, 'Формат: /note проект текст');
+      const n = addNote({ project: p.id, text: rest.join(' '), at: new Date().toISOString(), author: me ? people[me].name : msg.from.first_name || String(uid), login: me, bot: botKey, where: whereOf({ chat: chatId, thread: msg.message_thread_id }), kind: 'note', link: 'командой /note' });
+      return send(botKey, chatId, `Записал в архив проекта «${p.title}» (${n.id}). Текст сохранён дословно.`);
+    }
+    const list = notes.filter((n) => n.project === p.id && noteVisible(viewer || 'nobody', n)).slice(-10);
+    return send(botKey, chatId, `Архив Telegram · ${p.title}: ${list.length ? '' : 'записей нет'}\n${list.map((n) => `${bkk(n.at)} · ${n.author}${n.kind === 'answer' ? ' (ответ бота)' : ''} · ${n.where}: ${n.text.slice(0, 300)}`).join('\n\n')}`);
+  }
+  if (/^\/pass\b/.test(text)) {
+    const [, id, ...rest] = text.split(/\s+/);
+    const t = tasks.find((x) => x.id === id);
+    if (!t || !canView(viewer, t)) return send(botKey, chatId, 'Не нашёл задачу. Формат: /pass T-2001 комментарий');
+    if (!t.route) return send(botKey, chatId, `${t.id} идёт без маршрута передачи. Закрыть: /done ${t.id}`);
+    if (!t.result) return send(botKey, chatId, `${t.id} ещё в работе, передать можно после отчёта.`);
+    if (!isOwner && !stageHolders(t).includes(me)) return send(botKey, chatId, `${t.id} сейчас у: ${stageHolders(t).map(pname).join(' + ')}. Передать дальше может только этот этап.`);
+    if (t.route.stage >= routeStages(t).length - 1) return send(botKey, chatId, `${t.id}: это последний этап маршрута (${routeText(t)}). Закрыть: /done ${t.id}`);
+    await passTask(t, me || ROOT, rest.join(' '));
+    return send(botKey, chatId, `${t.id} передана: ${routeText(t)}.`);
+  }
   if (text.startsWith('/done ')) {
     const t = tasks.find((x) => x.id === text.split(/\s+/)[1]);
-    if (!t || !canView(viewer, t) || (t.v === 2 && !mine(t) && dirManager(t.direction) !== me)) return send(botKey, chatId, 'Не нашёл задачу.');
+    const lastHolder = t?.route && t.route.stage >= routeStages(t).length - 1 && stageHolders(t).includes(me);
+    if (!t || !canView(viewer, t) || (t.v === 2 && !mine(t) && dirManager(t.direction) !== me && !lastHolder)) return send(botKey, chatId, 'Не нашёл задачу.');
     setStatus(t, 'done', me ? people[me].name : 'владелец'); audit('Telegram', 'task.approve', t.id, 'готово');
     return send(botKey, chatId, `${t.id} закрыта.`);
   }
@@ -1011,7 +1156,7 @@ http.createServer(async (req, res) => {
         return [k, { name: d.name, manager: sc.people.has(m) ? m : null, managerName: pname(m), managerSet: !!d.manager, closed: !!d.space, open: open((t) => t.direction === k), staff: dirStaff(k).map(pname),
           roles: roster.filter((a) => a.direction === k).map((a) => ({ id: a.id, name: a.name, role: a.role, lead: !!a.lead, open: open((t) => t.agent === a.id) })) }];
       })),
-      tasks: tasks.filter((t) => t.v === 2 && canView(who, t)).slice(-100).map((t) => ({ id: t.id, title: t.title, status: t.status, direction: t.direction, requester: sc.people.has(t.requester) ? t.requester : null, from: t.from, owner: sc.people.has(t.owner) ? t.owner : null, agent: t.agent, chain: t.chain, summary: t.result?.summary || null, external: !!t.external, space: t.space || null, history: t.history }))
+      tasks: tasks.filter((t) => t.v === 2 && canView(who, t)).slice(-100).map((t) => ({ id: t.id, title: t.title, status: t.status, direction: t.direction, requester: sc.people.has(t.requester) ? t.requester : null, from: t.from, owner: sc.people.has(t.owner) ? t.owner : null, agent: t.agent, chain: t.chain, summary: t.result?.summary || null, external: !!t.external, space: t.space || null, history: t.history, route: t.route ? { name: org.routes[t.route.key]?.name || t.route.key, stage: t.route.stage, stages: routeStages(t).map((st) => st.map(pname)) } : null }))
     });
   }
   if (req.url.startsWith('/api/send') && req.method === 'POST') {
@@ -1063,14 +1208,15 @@ http.createServer(async (req, res) => {
   if (req.url.startsWith('/api/book') && req.method === 'GET') {
     const b = load('projects-book.json', null);
     if (!b) return json({ error: 'история ещё не загружена' }, 404);
-    if (hasSpace(who, 'prices')) return json({ ...b, meta: load('projects-meta.json', {}), prices: true });
+    const vis = notes.filter((n) => noteVisible(who, n));
+    if (hasSpace(who, 'prices')) return json({ ...b, meta: load('projects-meta.json', {}), notes: vis, prices: true });
     const strip = (r, keys) => Object.fromEntries(Object.entries(r).filter(([k]) => !keys.includes(k)));
     const tables = { ...b.tables,
       quotes: [],
       projects: (b.tables.projects || []).map((p) => strip(p, ['price_history'])),
       events: (b.tables.events || []).map((e) => strip(e, ['cost'])) };
     const extras = b.extras ? { seed: b.extras.seed ? { ...b.extras.seed, projects: (b.extras.seed.projects || []).map((p) => strip(p, ['price', 'prices', 'price_history', 'quotes', 'amount'])) } : undefined } : undefined;
-    return json({ ...b, tables, extras, meta: load('projects-meta.json', {}), prices: false });
+    return json({ ...b, tables, extras, meta: load('projects-meta.json', {}), notes: vis, prices: false });
   }
   if (req.url.startsWith('/api/book') && req.method === 'POST') {
     if (!hasSpace(who, 'prices')) return json({ error: 'загружать книгу с ценами могут только люди с доступом к ценам' }, 403);
