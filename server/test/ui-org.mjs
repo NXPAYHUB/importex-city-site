@@ -102,6 +102,31 @@ const listText = (page) => page.locator('#og-list').innerText();
   assert.equal((await page.locator('#view-projects').innerText()).includes('500'), false);
   await ctx.close(); ok('UI Slava: manager + ЭКВИТ task, no accounting; projects say prices are hidden and show none');
 }
+// 3D city: a click on a project's vessel (the floating crane, pid crane-mamont) and on its label opens the project card,
+// and the card shows the Telegram archive of that project
+await tell(msg(5, 5, 'crane-mamont: верфь прислала акт осмотра крана')); await wait(800);
+{
+  const { page, ctx, errors } = await open('owner', { 'importex-cabinet': { api: 'http://127.0.0.1:8080', k: 'k' } }, 'city');
+  await page.goto('http://127.0.0.1:5173/index.html?lite=1&zone=fleet#city');
+  await page.waitForSelector('#loader.done', { timeout: 60000 }); await page.waitForTimeout(3000);
+  const modal = page.locator('.vmodal:not([hidden])');
+  // the 3D model itself
+  let pt = null;
+  for (let i = 0; i < 20 && !(pt && pt.front && pt.x > 0 && pt.x < 1440 && pt.y > 0 && pt.y < 1000); i++) { pt = await page.evaluate(() => window.__cityProbe?.projectPoint('crane-mamont')); await page.waitForTimeout(300); }
+  assert.ok(pt && pt.front, 'crane is on screen');
+  await page.evaluate(({ x, y }) => { const c = window.__cityProbe.canvas(); for (const type of ['pointerdown', 'pointerup']) c.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, bubbles: true, pointerId: 1, isPrimary: true })); }, pt);
+  await modal.waitFor({ timeout: 10000 });
+  let card = await modal.innerText();
+  assert.match(card, /Плавкран \(тестовая запись\)/); assert.match(card, /Архив Telegram · 2/); assert.match(card, /ответ бота, не проверенный факт/); assert.match(card, /верфь прислала акт осмотра крана/); assert.match(card, /Эмилия/);
+  if (shots) await page.screenshot({ path: path.join(shots, 'gorod-plavkran.png') });
+  await page.evaluate(() => document.querySelectorAll('.vmodal').forEach((m) => { m.hidden = true; }));
+  // the label above it
+  await page.evaluate(() => document.querySelector('.plabel[data-pid="crane-mamont"]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+  await modal.waitFor({ timeout: 10000 });
+  assert.match(await modal.innerText(), /Плавкран \(тестовая запись\)/);
+  assert.deepEqual(errors, []);
+  await ctx.close(); ok('UI city: a click on the crane model and on its label opens the project card with its Telegram archive');
+}
 await browser.close(); web.close();
 console.log('\nВсе проверки интерфейса пройдены.');
 process.exit(0);

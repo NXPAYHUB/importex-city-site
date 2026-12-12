@@ -203,6 +203,41 @@ const routes = (await api('GET', '/api/org', { 'x-key': 'k' })).json.tasks.filte
 assert.deepEqual(routes, ['T-2001:Заявка из Китая:0', 'T-2003:Заявка из Китая:0', 'T-2004:Заявка из Китая:0', 'T-2005:Заявка из РФ:1', 'T-2006:Заявка из Китая:1', 'T-2007:КП:2', 'T-2008:КП:0']);
 ok('КП route only for КП from Nikita or Vyacheslav; /api/org shows route and stage');
 
+// project archive from Telegram: named messages are kept verbatim with date, author, bot and source
+const before = sent.length; sent.length = 0;
+prompts.length = 0;
+await tell(msg(5, 5, 'По Касатке: верфь прислала новые чертежи стрелы, проверить грузоподъёмность')); await wait(800);
+let notesFile = () => JSON.parse(fs.readFileSync(path.join(dir, 'data', 'project-notes.json'), 'utf8'));
+let n = notesFile().filter((x) => x.project === 'crane-kasatka');
+assert.equal(n[0].text, 'По Касатке: верфь прислала новые чертежи стрелы, проверить грузоподъёмность');
+assert.equal(n[0].author, 'Эмилия'); assert.equal(n[0].login, 'emilia'); assert.equal(n[0].source, 'telegram'); assert.equal(n[0].where, 'личка с ботом'); assert.match(n[0].link, /KASATK/); assert.ok(Date.parse(n[0].at));
+assert.ok(n.some((x) => x.kind === 'answer' && x.task && /\(бот\)/.test(x.author)));
+assert.ok(prompts.some((x) => x.sys.includes('Плавкран KASATKA') && x.sys.includes('Архив Telegram')));
+ok('archive: «Касатке» in Cyrillic links to the KASATKA project; original text, date, author, bot and source kept; bot answer stored as an answer; agent sees the project');
+await tell(msg(-100, 2, 'KASATKA: клиент спрашивает срок поставки')); await wait(800);
+await tell(msg(5, 5, 'Найди фильтры для катера, срочно')); await wait(800);
+n = notesFile().filter((x) => x.kind !== 'answer');
+assert.ok(n.some((x) => x.where === 'группа «Офис Импортекс»' && x.author === 'Вячеслав' && x.text === 'KASATKA: клиент спрашивает срок поставки'));
+assert.equal(n.some((x) => /катера/.test(x.text)), false);
+ok('archive: group message linked by name; a message without a project name is not archived');
+sent.length = 0;
+await tell(msg(5, 5, '/note crane-kasatka Касатка: аванс 2 000 USD получен 12.12'), msg(4, 4, '/notes касатка'), msg(5, 5, '/notes касатка'));
+assert.match(to(5), /Записал в архив проекта/);
+assert.doesNotMatch(to(4), /2 000 USD/); assert.match(to(4), /верфь прислала новые чертежи/);
+assert.match(to(5), /2 000 USD/);
+const bkL = (await api('GET', '/api/book', HL)).json;
+assert.ok(bkL.notes.some((x) => /2 000 USD/.test(x.text)));
+const bkV = (await api('GET', '/api/book', H)).json; // Vyacheslav lost «Цены и КП» above
+assert.ok(bkV.notes.length > 0); assert.equal(bkV.notes.some((x) => /USD/.test(x.text)), false);
+ok('archive: /note and /notes; notes with amounts only for people with «Цены и КП» (Telegram and /api/book)');
+await tell(msg(1, 1, '/archive off'));
+const cnt = notesFile().length;
+await tell(msg(5, 5, 'Касатка: ещё одно сообщение')); await wait(800);
+assert.equal(notesFile().length, cnt);
+await tell(msg(1, 1, '/archive on'));
+assert.ok(sent.every((x) => [1, 2, 3, 4, 5, -100].includes(x.chat_id)));
+ok('archive: owner can switch it off; nothing is sent outside the known chats');
+
 // sync journal
 sent.length = 0;
 await tell(msg(1, 1, '/sync now'));

@@ -393,6 +393,51 @@ const RESULT_RULES = `Формат ответа, заголовки строго
 
 // the parts of the history book that match the task, with their sources and dates, so the agent can cite them
 // prices are added only for a requester with the «prices» space; the result says whether private prices went in
+// ---------- project archive from Telegram (data/project-notes.json, append-only) ----------
+// A message is linked to a project only by a name that is really in the book (a Latin name from the project title,
+// e.g. MAMONT, also written in Cyrillic with any ending: «Мамонт», «Мамонту»), by an alias from
+// data/project-aliases.json ({ "project-id": ["alias", …] }) or by the project id itself; never by a guess of the model.
+// The bot's answer to such a message is stored next to it and marked as an answer, not a fact.
+// The original text, date, author or bot and the source are kept as they are; nothing is sent anywhere.
+// Only what the bot already receives is archived; group rights and members are not touched.
+const TRANSLIT = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'kh', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya' };
+const lat = (x) => String(x || '').toLowerCase().replace(/[а-яё]/g, (c) => TRANSLIT[c] ?? c);
+const notes = load('project-notes.json', []);
+function projectAliases(p, extra = {}) {
+  const own = (String(p.title || '').match(/\b[A-Z][A-Z0-9-]{3,}\b/g) || []).filter((w) => !/^(EXW|FOB|CIF|CFR|DAP|DDP|FCA|USD|CNY|RMB|EUR|RUB|LCT|IMO)$/.test(w));
+  return [...new Set([...own, ...(p.aliases || []), ...(extra[p.id] || [])].map(lat).filter((a) => a.length >= 4))];
+}
+function findProjects(text) {
+  const b = load('projects-book.json', null);
+  if (!b?.tables?.projects) return [];
+  const extra = load('project-aliases.json', {});
+  const raw = String(text), words = lat(raw).match(/[a-z0-9]+/g) || [];
+  const out = [];
+  for (const p of b.tables.projects) {
+    if (raw.includes(p.id)) { out.push({ id: p.id, link: `id ${p.id} в тексте` }); continue; }
+    // Russian endings: «Мамонту» → mamontu starts with mamont; «Касатке» → the stem without the last vowel (kasatk)
+    const a = projectAliases(p, extra).find((x) => { const stem = x.length > 4 ? x.replace(/[aeiouy]$/, '') : x; return words.some((w) => w.startsWith(stem) && w.length - stem.length <= 3); });
+    if (a) out.push({ id: p.id, link: `имя «${a.toUpperCase()}» в тексте` });
+  }
+  return out;
+}
+function addNote(n) {
+  const note = { id: `N-${Date.now().toString(36)}-${notes.length}`, source: 'telegram', ...n, text: String(n.text).slice(0, 8000), private: MONEY.test(n.text) ? 'prices' : null };
+  notes.push(note); save('project-notes.json', notes);
+  return note;
+}
+// who may read a note: the owner; amounts only with «Цены и КП»; the rest for everyone signed in
+const noteVisible = (login, n) => login === 'owner' || ((!n.space || hasSpace(login, n.space)) && (!n.private || hasSpace(login, n.private)));
+// projects: link to these (the bot's answer to a linked message); otherwise find names in the text
+function archiveMessage({ text, author, login, bot, where, kind = 'message', task, space, projects }) {
+  if (state.archive === false || space || !text) return [];
+  const found = projects ? projects.map((p) => ({ id: p.id, link: 'ответ на сообщение о проекте' })) : findProjects(text);
+  for (const p of found) addNote({ project: p.id, text, at: new Date().toISOString(), author, login: login || null, bot, where, kind, task: task || null, link: p.link });
+  return found;
+}
+const topicOf = (w) => Object.entries(state.topics || {}).find(([, id]) => id === w.thread)?.[0];
+const whereOf = (w) => (w.chat === state.group ? `группа «Офис Импортекс»${topicOf(w) ? `, тема «${TOPICS[topicOf(w)]}»` : ''}` : w.chat < 0 ? 'группа Telegram' : 'личка с ботом');
+
 function bookContext(text, space, login) {
   if (space) return ''; // closed spaces do not mix in the shared book
   const withPrices = !!login && hasSpace(login, 'prices');
@@ -400,14 +445,17 @@ function bookContext(text, space, login) {
   if (!b?.tables) return '';
   const words = (String(text).toLowerCase().match(/[\p{L}\d-]{4,}/gu) || []).filter((w) => !/^(нужно|надо|можно|пожалуйста|сделай|подготовь|какой|какая|какие|сколько|когда|который)$/.test(w));
   const hit = (s) => { s = String(s || '').toLowerCase(); return words.filter((w) => s.includes(w)).length; };
-  const found = (b.tables.projects || []).map((p) => [hit(`${p.id} ${p.title} ${p.summary} ${p.participants} ${p.direction} ${p.region}`), p]).filter(([n]) => n > 0).sort((a, z) => z[0] - a[0]).slice(0, 5).map(([, p]) => p);
+  const strong = new Set(findProjects(text).map((p) => p.id)); // named projects (also «Мамонт» for MAMONT) come first
+  const found = (b.tables.projects || []).map((p) => [hit(`${p.id} ${p.title} ${p.summary} ${p.participants} ${p.direction} ${p.region}`) + (strong.has(p.id) ? 100 : 0), p]).filter(([n]) => n > 0).sort((a, z) => z[0] - a[0]).slice(0, 5).map(([, p]) => p);
   if (!found.length) return '';
+  const tg = notes.filter((n) => found.some((p) => p.id === n.project) && n.kind !== 'answer' && noteVisible(login || 'nobody', n)).slice(-8);
   const ids = new Set(found.map((p) => p.id));
   const quotes = withPrices ? (b.tables.quotes || []).filter((q) => ids.has(q.project_id)).slice(0, 25) : [];
   const cut = (s, n = 160) => String(s ?? '').slice(0, n);
   return `\n\nКнига истории (сервер, срез ${b.snapshot_date || '?'}), найдено по задаче:\n`
     + found.map((p) => `• ${cut(p.title, 80)} [${p.id}]: ${cut(p.status)}; дальше: ${cut(p.next_action)} (источник: ${cut(p.source, 80) || '?'}, ${p.source_date || p.imported_at || 'дата ?'})`).join('\n')
     + (withPrices ? '' : '\nЦены и КП скрыты: у сотрудника нет доступа к ценам. Цен не называй, предложи запросить их у руководителя.')
+    + (tg.length ? '\nАрхив Telegram по этим проектам (дословно; это сообщения людей, а не проверенные факты):\n' + tg.map((n) => `• ${n.project} · ${bkk(n.at)} · ${n.author}: ${cut(n.text, 300)}`).join('\n') : '')
     + (quotes.length ? '\nЦены и КП:\n' + quotes.map((q) => `• ${q.project_id}: ${cut(q.position || q.kind, 100)}: ${q.amount ?? '?'} ${q.currency || ''}${q.unit ? '/' + q.unit : ''}; ${cut(q.supplier, 60)}; ${cut(q.status, 60)} (источник: ${cut(q.source, 80) || '?'}, дата ${q.date || q.imported_at || '?'})`).join('\n') : '');
 }
 
@@ -441,6 +489,7 @@ async function send(botKey, chatId, text, threadId) {
 // Every incoming request from a person: DM to any bot, the shared office group or a closed group.
 // where = { bot, chat, thread }: the report goes back to the same place.
 async function intake({ text, login, who, uid, where, hintTopic, space }) {
+  const linked = archiveMessage({ text, author: who, login, bot: where.bot, where: whereOf(where), space });
   const r = await route(text, hintTopic);
   const hkey = login ? `person:${login}` : `${where.bot}:${where.chat}`;
   // in groups people also talk to each other: only work requests become tasks, small talk gets no answer
@@ -452,6 +501,7 @@ async function intake({ text, login, who, uid, where, hintTopic, space }) {
     let answer;
     try { answer = await claude(login ? assistantPrompt(login) : persona(agentById(where.bot)), h, { login }); } catch (e) { answer = `Не получилось ответить: ${e.message}`; }
     h.push({ role: 'assistant', content: answer }); save('history.json', history);
+    if (linked.length) archiveMessage({ text: answer, author: login ? `ассистент ${pname(login)} (бот)` : `${BOTS[where.bot]?.name || where.bot} (бот)`, bot: where.bot, where: whereOf(where), kind: 'answer', projects: linked });
     addLog(where.bot, 'dm', who, text, null, null, login || `chat:${where.chat}`); // personal: only this person sees it
     return send(where.bot, where.chat, answer, where.thread);
   }
@@ -464,7 +514,7 @@ async function intake({ text, login, who, uid, where, hintTopic, space }) {
   space ||= dir.space || null; // e.g. accounting work is closed even when asked in a DM
   const bot = BOTS[dir.bot] ? dir.bot : 'office';
   const rk = login ? pickRoute(text, login, r.direction) : null;
-  const t = newTask(bot, text, who, { v: 2, text: text.slice(0, 4000), brief: r.brief, topic: space ? null : r.topic, direction: r.direction, requester: login, owner: login, requesterTg: uid, space, reply: where, company: BOTS[bot].company || 'Импортекс', ...(rk ? { route: { key: rk, stage: 0, stages: JSON.parse(JSON.stringify(org.routes[rk].stages)), log: [] } } : {}) });
+  const t = newTask(bot, text, who, { v: 2, text: text.slice(0, 4000), brief: r.brief, topic: space ? null : r.topic, direction: r.direction, requester: login, owner: login, requesterTg: uid, space, reply: where, company: BOTS[bot].company || 'Импортекс', ...(linked.length ? { projects: linked.map((p) => p.id) } : {}), ...(rk ? { route: { key: rk, stage: 0, stages: JSON.parse(JSON.stringify(org.routes[rk].stages)), log: [] } } : {}) });
   if (login) { const h = (history[hkey] ||= []); h.push({ role: 'user', content: text }, { role: 'assistant', content: `Поставил задачу ${t.id} в очередь: ${r.brief}` }); while (h.length > 20) h.shift(); save('history.json', history); }
   addLog(bot, space ? 'closed' : where.chat === state.group ? 'group' : 'dm', who, text, t.id);
   setStatus(t, 'queued', login ? `ассистент ${pname(login)}` : 'координатор');
@@ -515,6 +565,7 @@ async function work(t) {
   t.result = { text: res.slice(0, 8000), summary, at: new Date().toISOString(), agent: agent.id, lead: lead.id, check: second.replace(/^\n\n— /, '') || null, reviewed: /^принято/i.test(review.trim()) ? 'с первого раза' : 'после замечаний' };
   setStatus(t, t.external ? 'approval' : 'review', sig(lead));
   addLog(t.bot, t.space ? 'closed' : 'dm', sig(agent), res, t.id, agent.id);
+  if (t.projects?.length) archiveMessage({ text: res, author: `${sig(agent)} (бот)`, bot: t.bot, where: t.reply ? whereOf(t.reply) : 'кабинет', kind: 'answer', task: t.id, space: t.space, projects: t.projects.map((id) => ({ id })) });
   const tail = t.external
     ? `\n\nВ задаче есть внешнее действие. Ничего не отправлено: проверьте черновик и отправьте сами.${t.route ? '' : ` Закрыть: /done ${t.id}`}`
     : t.route ? '' : `\n\nЗакрыть: /done ${t.id}`;
@@ -847,6 +898,26 @@ async function handle(botKey, bot, msg) {
     const lines = vis.slice(-15).reverse().map(taskLine);
     return send(botKey, chatId, `Задач: ${vis.length}, открытых: ${open.length}\n\n${lines.join('\n') || 'Пока задач нет.'}${text === '/my' ? '' : '\n\nТолько свои: /my'}`);
   }
+  // project archive: /note проект текст (explicit), /notes проект (last records), /archive on|off (owner)
+  if (/^\/archive\b/.test(text) && isOwner) {
+    const v = text.split(/\s+/)[1];
+    if (v === 'on' || v === 'off') { state.archive = v === 'on'; save('state.json', state); audit('Telegram', 'archive', v, ''); }
+    return send(botKey, chatId, `Архив Telegram по проектам: ${state.archive === false ? 'выключен' : 'включён'}. Записей: ${notes.length}. Сохраняются сообщения, где проект назван по имени из книги (или id), и ответы бота на них; закрытые пространства не сохраняются. /archive on|off`);
+  }
+  if (/^\/notes?\b/.test(text)) {
+    const [cmd, key, ...rest] = text.split(/\s+/);
+    if (!me && !isOwner) return send(botKey, chatId, 'Архив доступен после привязки Telegram владельцем (/bind).');
+    const b = load('projects-book.json', null);
+    const p = key && ((b?.tables?.projects || []).find((x) => x.id === key) || (findProjects(key)[0] && b.tables.projects.find((x) => x.id === findProjects(key)[0].id)));
+    if (!p) return send(botKey, chatId, `Не нашёл проект «${key || ''}» в книге истории. Формат: ${cmd === '/note' ? '/note проект текст' : '/notes проект'} (имя из названия, например латиницей или кириллицей, или id).`);
+    if (cmd === '/note') {
+      if (!rest.length) return send(botKey, chatId, 'Формат: /note проект текст');
+      const n = addNote({ project: p.id, text: rest.join(' '), at: new Date().toISOString(), author: me ? people[me].name : msg.from.first_name || String(uid), login: me, bot: botKey, where: whereOf({ chat: chatId, thread: msg.message_thread_id }), kind: 'note', link: 'командой /note' });
+      return send(botKey, chatId, `Записал в архив проекта «${p.title}» (${n.id}). Текст сохранён дословно.`);
+    }
+    const list = notes.filter((n) => n.project === p.id && noteVisible(viewer || 'nobody', n)).slice(-10);
+    return send(botKey, chatId, `Архив Telegram · ${p.title}: ${list.length ? '' : 'записей нет'}\n${list.map((n) => `${bkk(n.at)} · ${n.author}${n.kind === 'answer' ? ' (ответ бота)' : ''} · ${n.where}: ${n.text.slice(0, 300)}`).join('\n\n')}`);
+  }
   if (/^\/pass\b/.test(text)) {
     const [, id, ...rest] = text.split(/\s+/);
     const t = tasks.find((x) => x.id === id);
@@ -1137,14 +1208,15 @@ http.createServer(async (req, res) => {
   if (req.url.startsWith('/api/book') && req.method === 'GET') {
     const b = load('projects-book.json', null);
     if (!b) return json({ error: 'история ещё не загружена' }, 404);
-    if (hasSpace(who, 'prices')) return json({ ...b, meta: load('projects-meta.json', {}), prices: true });
+    const vis = notes.filter((n) => noteVisible(who, n));
+    if (hasSpace(who, 'prices')) return json({ ...b, meta: load('projects-meta.json', {}), notes: vis, prices: true });
     const strip = (r, keys) => Object.fromEntries(Object.entries(r).filter(([k]) => !keys.includes(k)));
     const tables = { ...b.tables,
       quotes: [],
       projects: (b.tables.projects || []).map((p) => strip(p, ['price_history'])),
       events: (b.tables.events || []).map((e) => strip(e, ['cost'])) };
     const extras = b.extras ? { seed: b.extras.seed ? { ...b.extras.seed, projects: (b.extras.seed.projects || []).map((p) => strip(p, ['price', 'prices', 'price_history', 'quotes', 'amount'])) } : undefined } : undefined;
-    return json({ ...b, tables, extras, meta: load('projects-meta.json', {}), prices: false });
+    return json({ ...b, tables, extras, meta: load('projects-meta.json', {}), notes: vis, prices: false });
   }
   if (req.url.startsWith('/api/book') && req.method === 'POST') {
     if (!hasSpace(who, 'prices')) return json({ error: 'загружать книгу с ценами могут только люди с доступом к ценам' }, 403);

@@ -44,7 +44,10 @@ export async function startBot(seed = {}) {
     if (url.includes('api.openai.com')) { gptCalls.push(JSON.parse(opt.body).messages.at(-1).content); return J({ choices: [{ message: { content: 'Замечаний нет' } }] }); }
     if (url.includes('api.github.com') && url.includes('/commits')) return J([{ sha: 'abcdef1234567', commit: { committer: { date: '2026-12-11T05:00:00Z' }, message: 'Импорт из Google Диска 11.12: +2' } }]);
     if (url.includes('api.github.com')) return J({ tables: {
-      projects: [{ id: 'filters', title: 'Фильтры двигателя Cummins', status: 'КП', price_history: 'CNY 500 за комплект', source: 'xlsx', source_date: '2026-12-01' }],
+      projects: [{ id: 'filters', title: 'Фильтры двигателя Cummins', status: 'КП', price_history: 'CNY 500 за комплект', source: 'xlsx', source_date: '2026-12-01' },
+        // test records only: the id of the crane in the 3D port, a made-up title; and a made-up named project for the archive
+        { id: 'crane-mamont', title: 'Плавкран (тестовая запись) / 2,400 т', status: 'В работе', source: 'xlsx', source_date: '2026-12-10' },
+        { id: 'crane-kasatka', title: 'Плавкран KASATKA (тест)', status: 'В работе', source: 'xlsx', source_date: '2026-12-10' }],
       quotes: [{ uid: 'q1', project_id: 'filters', position: 'фильтры двигателя', amount: 500, currency: 'CNY', source: 'xlsx', date: '2026-11-20' }],
       events: [{ id: 'e1', project_id: 'filters', title: 'оплата', cost: 'USD 100' }] }, imports: [{ file: 'chat.txt', at: '2026-12-11T04:50:00' }] });
     throw new Error('unexpected request ' + url);
