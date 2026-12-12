@@ -723,7 +723,7 @@ async function buildCity(cdir) {
 async function codeTool(cdir, name, inp, st) {
   try {
     if (name === 'list_files') return walk(cdir, safePath(cdir, inp.dir || '.')).slice(0, 800).join('\n');
-    if (name === 'read_file') { const lines = fs.readFileSync(safePath(cdir, inp.path), 'utf8').split('\n'); const o = inp.offset || 0; return lines.slice(o, o + (inp.limit || 400)).map((l, i) => `${o + i + 1}\t${l}`).join('\n').slice(0, 40000); }
+    if (name === 'read_file') { const lines = fs.readFileSync(safePath(cdir, inp.path), 'utf8').split('\n'); const o = inp.offset || 0; return lines.slice(o, o + Math.min(inp.limit || 250, 400)).map((l, i) => `${o + i + 1}\t${l}`).join('\n').slice(0, 12000); }
     if (name === 'search') { const re = new RegExp(inp.pattern, 'i'); const hits = []; for (const f of walk(cdir, safePath(cdir, inp.dir || '.'))) { if (!/\.(js|mjs|css|html|json|md)$/.test(f)) continue; fs.readFileSync(path.join(cdir, f), 'utf8').split('\n').forEach((l, i) => { if (hits.length < 80 && re.test(l)) hits.push(`${f}:${i + 1}: ${l.slice(0, 200)}`); }); } return hits.join('\n') || 'нет совпадений'; }
     if (name === 'replace_in_file') { const p = safePath(cdir, inp.path), s = fs.readFileSync(p, 'utf8'), n = s.split(inp.old).length - 1; if (n !== 1) return `ошибка: фрагмент найден ${n} раз`; fs.writeFileSync(p, s.replace(inp.old, () => inp.new)); st.changed.add(inp.path); return 'ok'; }
     if (name === 'write_file') { const p = safePath(cdir, inp.path); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, inp.content); st.changed.add(inp.path); return 'ok'; }
@@ -732,9 +732,34 @@ async function codeTool(cdir, name, inp, st) {
     return 'нет такого инструмента';
   } catch (e) { return `ошибка: ${e.message}`; }
 }
-async function claudeRaw(body) {
-  const res = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': apiKey(), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, body: JSON.stringify({ model: MODEL, ...body }) });
-  const j = await res.json(); if (j.error) throw new Error(j.error.message); return j;
+// The code agent resends its whole conversation on every step, so it can hit the API limit of input tokens per minute
+// (T-2014: 500k/min). Three guards: a per-minute budget (CODE_ITPM_BUDGET, default 300k, counts uncached input only),
+// retry after 429/529 by the retry-after header, and compaction of old tool results (codeCompact).
+const apiUse = []; // [time, uncached input tokens]
+const itpmBudget = () => Number(process.env.CODE_ITPM_BUDGET) || 300000;
+async function claudeRaw(body, { expect = 0 } = {}) {
+  for (let attempt = 0; ; attempt++) {
+    const now = Date.now(); while (apiUse.length && now - apiUse[0][0] > 60e3) apiUse.shift();
+    const used = apiUse.reduce((a, x) => a + x[1], 0);
+    if (apiUse.length && used + expect > itpmBudget()) { await new Promise((r) => setTimeout(r, Math.min(60e3, 60e3 - (now - apiUse[0][0]) + 500))); continue; }
+    const res = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': apiKey(), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, body: JSON.stringify({ model: MODEL, ...body }) });
+    const j = await res.json().catch(() => ({ error: { message: `HTTP ${res.status}` } }));
+    if ((res.status === 429 || res.status === 529 || j.error?.type === 'overloaded_error') && attempt < 5) {
+      const wait = Math.min(90, Number(res.headers.get('retry-after')) || 15 * (attempt + 1));
+      console.log(`api ${res.status}: пауза ${wait} с, попытка ${attempt + 2}`); await new Promise((r) => setTimeout(r, wait * 1000)); continue;
+    }
+    if (j.error) throw new Error(j.error.message);
+    const u = j.usage || {}; apiUse.push([Date.now(), (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0)]);
+    return j;
+  }
+}
+// Old tool results are cut to a short head once the conversation grows (the agent can read a file again);
+// done in one go, so the cached prefix stays the same between compactions.
+function codeCompact(msgs, keep = 2) {
+  const size = JSON.stringify(msgs).length;
+  if (size < Number(process.env.CODE_CONTEXT_CHARS || 120000)) return;
+  const users = msgs.map((m, i) => (m.role === 'user' && Array.isArray(m.content) ? i : -1)).filter((i) => i >= 0);
+  for (const i of users.slice(0, -keep)) for (const c of msgs[i].content) if (c.type === 'tool_result' && typeof c.content === 'string' && c.content.length > 400) c.content = c.content.slice(0, 300) + '\n…[сокращено, чтобы уложиться в лимит; перечитай при необходимости]';
 }
 // words that must never appear in the public site: project names and counterparties from the book and the archive
 function privateWords() {
@@ -774,12 +799,16 @@ async function workCodeInner(t, dir, dirKey, lead) {
   let steps = 0;
   await ping(t, 'роль importex-frontend правит код…');
   while (steps++ < 40 && !st.summary) {
-    const j = await claudeRaw({ max_tokens: 6000, system, messages: msgs, tools: CODE_TOOLS });
+    codeCompact(msgs);
+    // cache the system prompt, the tools and the conversation so far: cached input does not count towards the per-minute limit
+    const last = msgs[msgs.length - 1], blocks = typeof last.content === 'string' ? [{ type: 'text', text: last.content }] : last.content.map((c) => ({ ...c }));
+    blocks[blocks.length - 1].cache_control = { type: 'ephemeral' };
+    const j = await claudeRaw({ max_tokens: 6000, system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }], messages: [...msgs.slice(0, -1), { role: last.role, content: blocks }], tools: CODE_TOOLS }, { expect: Math.ceil(JSON.stringify(blocks).length / 3) });
     msgs.push({ role: 'assistant', content: j.content });
     const uses = j.content.filter((c) => c.type === 'tool_use');
     if (!uses.length) { st.summary ||= j.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n').slice(0, 1500); break; }
     const results = [];
-    for (const u of uses) results.push({ type: 'tool_result', tool_use_id: u.id, content: String(await codeTool(cdir, u.name, u.input || {}, st)).slice(0, 40000) });
+    for (const u of uses) results.push({ type: 'tool_result', tool_use_id: u.id, content: String(await codeTool(cdir, u.name, u.input || {}, st)).slice(0, 12000) });
     msgs.push({ role: 'user', content: results });
     if (steps % 10 === 0) await ping(t, `работа идёт, шаг ${steps}, изменено файлов: ${st.changed.size}`);
   }
