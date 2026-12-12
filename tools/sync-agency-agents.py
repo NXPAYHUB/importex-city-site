@@ -70,3 +70,24 @@ if skipped: lines += ['\n## Пропущено\n'] + [f'- `{r}`: {why}' for r, w
 open(os.path.join(repo, 'docs', 'agency-agents-index.md'), 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
 print(f'upstream {rev}: {len(index)} agents -> .claude/agents/agency--*.md, skipped {len(skipped)}')
 for r, why in skipped: print('  skipped', r, why)
+
+# 4. server/roles.json: the catalog the bots and the city read (names, division, short description, file).
+#    Prompts are NOT in it: the server loads only the prompt of the role it runs, from .claude/agents/<file>.
+DIV_RU = {'academic': 'Наука', 'design': 'Дизайн', 'engineering': 'Разработка', 'finance': 'Финансы', 'game-development': 'Разработка игр',
+          'gis': 'ГИС', 'healthcare': 'Медицина', 'marketing': 'Маркетинг', 'paid-media': 'Платная реклама', 'product': 'Продукт',
+          'project-management': 'Управление проектами', 'research': 'Исследования', 'sales': 'Продажи', 'security': 'Безопасность',
+          'spatial-computing': 'Пространственные вычисления', 'specialized': 'Специальные', 'support': 'Поддержка', 'testing': 'Тестирование', 'importex': 'Importex'}
+roles = []
+for f in sorted(os.listdir(out)):
+    if not f.endswith('.md'): continue
+    t = open(os.path.join(out, f), encoding='utf-8').read(); e = t.find('\n---', 4); fm = t[4:e]
+    g = lambda k: (re.search(rf'^{k}:[ \t]*(.+)$', fm, re.M) or [None, ''])[1].strip().strip('"\'')
+    src_rel = g('agency_source')
+    roles.append({'id': g('name'), 'title': g('agency_name') or g('name'), 'division': src_rel.split('/')[0] if src_rel else 'importex',
+                  'description': g('description')[:240], 'file': f, 'source': src_rel or f'.claude/agents/{f}', 'tools': g('tools') or None,
+                  'importex': not src_rel})
+cat = {'upstream': 'https://github.com/msitarzewski/agency-agents', 'upstream_commit': rev, 'license': 'MIT (vendor/agency-agents/LICENSE)',
+       'divisions': {k: v for k, v in DIV_RU.items() if any(r['division'] == k for r in roles)}, 'count': len(roles), 'roles': roles}
+os.makedirs(os.path.join(repo, 'server'), exist_ok=True)
+open(os.path.join(repo, 'server', 'roles.json'), 'w', encoding='utf-8').write(json.dumps(cat, ensure_ascii=False, indent=0))
+print(f'server/roles.json: {len(roles)} roles ({sum(r["importex"] for r in roles)} Importex)')

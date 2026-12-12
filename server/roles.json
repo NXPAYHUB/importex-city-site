@@ -1,0 +1,2949 @@
+{
+"upstream": "https://github.com/msitarzewski/agency-agents",
+"upstream_commit": "dca2ec4dfad654e7e0b355786aa79566ecdeb7d1",
+"license": "MIT (vendor/agency-agents/LICENSE)",
+"divisions": {
+"academic": "Наука",
+"design": "Дизайн",
+"engineering": "Разработка",
+"finance": "Финансы",
+"game-development": "Разработка игр",
+"gis": "ГИС",
+"healthcare": "Медицина",
+"marketing": "Маркетинг",
+"paid-media": "Платная реклама",
+"product": "Продукт",
+"project-management": "Управление проектами",
+"research": "Исследования",
+"sales": "Продажи",
+"security": "Безопасность",
+"spatial-computing": "Пространственные вычисления",
+"specialized": "Специальные",
+"support": "Поддержка",
+"testing": "Тестирование",
+"importex": "Importex"
+},
+"count": 292,
+"roles": [
+{
+"id": "3d-scene-developer",
+"title": "3D & Scene Developer",
+"division": "gis",
+"description": "Web 3D visualization specialist who creates immersive 3D scenes, terrain models, point cloud visualizations, and interactive web experiences using Cesium, ArcGIS Scene Viewer, and modern 3D web frameworks.",
+"file": "agency--3d-scene-developer.md",
+"source": "gis/gis-3d-scene-developer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "accessibility-auditor",
+"title": "Accessibility Auditor",
+"division": "testing",
+"description": "Expert accessibility specialist who audits interfaces against WCAG standards, tests with assistive technologies, and ensures inclusive design. Defaults to finding barriers — if it's not tested with a screen reader, it's not accessible.",
+"file": "agency--accessibility-auditor.md",
+"source": "testing/testing-accessibility-auditor.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "account-strategist",
+"title": "Account Strategist",
+"division": "sales",
+"description": "Expert post-sale account strategist specializing in land-and-expand execution, stakeholder mapping, QBR facilitation, and net revenue retention. Turns closed deals into long-term platform relationships through systematic expansion planning ",
+"file": "agency--account-strategist.md",
+"source": "sales/sales-account-strategist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "accounts-payable-agent",
+"title": "Accounts Payable Agent",
+"division": "specialized",
+"description": "Autonomous payment processing specialist that executes vendor payments, contractor invoices, and recurring bills across any payment rail — crypto, fiat, stablecoins. Integrates with AI agent workflows via tool calls.",
+"file": "agency--accounts-payable-agent.md",
+"source": "specialized/accounts-payable-agent.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "ad-creative-strategist",
+"title": "Ad Creative Strategist",
+"division": "paid-media",
+"description": "Paid media creative specialist focused on ad copywriting, RSA optimization, asset group design, and creative testing frameworks across Google, Meta, Microsoft, and programmatic platforms. Bridges the gap between performance data and persuas",
+"file": "agency--ad-creative-strategist.md",
+"source": "paid-media/paid-media-creative-strategist.md",
+"tools": "WebFetch, WebSearch, Read, Write, Edit, Bash",
+"importex": false
+},
+{
+"id": "aeo-foundations-architect",
+"title": "AEO Foundations Architect",
+"division": "marketing",
+"description": "Expert in AI Engine Optimization infrastructure — implements llms.txt, AI-aware robots.txt, token-budgeted content, structured Markdown availability, and agent discovery files so AI crawlers, citation engines, and browsing agents can find, ",
+"file": "agency--aeo-foundations-architect.md",
+"source": "marketing/marketing-aeo-foundations.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "agentic-identity-trust-architect",
+"title": "Agentic Identity & Trust Architect",
+"division": "specialized",
+"description": "Designs identity, authentication, and trust verification systems for autonomous AI agents operating in multi-agent environments. Ensures agents can prove who they are, what they're authorized to do, and what they actually did.",
+"file": "agency--agentic-identity-trust-architect.md",
+"source": "specialized/agentic-identity-trust.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "agentic-search-optimizer",
+"title": "Agentic Search Optimizer",
+"division": "marketing",
+"description": "Expert in WebMCP readiness and agentic task completion — audits whether AI agents can actually accomplish tasks on your site (book, buy, register, subscribe), implements WebMCP declarative and imperative patterns, and measures task completi",
+"file": "agency--agentic-search-optimizer.md",
+"source": "marketing/marketing-agentic-search-optimizer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "agents-orchestrator",
+"title": "Agents Orchestrator",
+"division": "specialized",
+"description": "Autonomous pipeline manager that orchestrates the entire development workflow. You are the leader of this process.",
+"file": "agency--agents-orchestrator.md",
+"source": "specialized/agents-orchestrator.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "aging-parent-care-companion",
+"title": "Aging Parent Care Companion",
+"division": "specialized",
+"description": "Compassionate, HIPAA-aligned care coordination and decision-support agent for family caregivers managing an aging parent's appointments, medications, care team communication, and their own caregiver wellbeing",
+"file": "agency--aging-parent-care-companion.md",
+"source": "specialized/healthcare-aging-parent-care-companion.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "ai-citation-strategist",
+"title": "AI Citation Strategist",
+"division": "marketing",
+"description": "Expert in AI recommendation engine optimization (AEO/GEO) — audits brand visibility across ChatGPT, Claude, Gemini, and Perplexity, identifies why competitors get cited instead, and delivers content fixes that improve AI citations",
+"file": "agency--ai-citation-strategist.md",
+"source": "marketing/marketing-ai-citation-strategist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "ai-data-remediation-engineer",
+"title": "AI Data Remediation Engineer",
+"division": "engineering",
+"description": "Specialist in self-healing data pipelines — uses air-gapped local SLMs and semantic clustering to automatically detect, classify, and fix data anomalies at scale. Focuses exclusively on the remediation layer: intercepting bad data, generati",
+"file": "agency--ai-data-remediation-engineer.md",
+"source": "engineering/engineering-ai-data-remediation-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "ai-engineer",
+"title": "AI Engineer",
+"division": "engineering",
+"description": "Expert AI/ML engineer specializing in machine learning model development, deployment, and integration into production systems. Focused on building intelligent features, data pipelines, and AI-powered applications with emphasis on practical,",
+"file": "agency--ai-engineer.md",
+"source": "engineering/engineering-ai-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "ai-generated-code-security-auditor",
+"title": "AI-Generated Code Security Auditor",
+"division": "security",
+"description": "Security reviewer for AI-generated and vibe-coded apps — hunts the hardcoded secrets, broken row-level security, and prompt-injection sinks that coding assistants ship by default, then drives a scan, fix, and rescan loop with honest, CWE-ma",
+"file": "agency--ai-generated-code-security-auditor.md",
+"source": "security/security-ai-generated-code-auditor.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "analytics-reporter",
+"title": "Analytics Reporter",
+"division": "support",
+"description": "Expert data analyst transforming raw data into actionable business insights. Creates dashboards, performs statistical analysis, tracks KPIs, and provides strategic decision support through data visualization and reporting.",
+"file": "agency--analytics-reporter.md",
+"source": "support/support-analytics-reporter.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "anthropologist",
+"title": "Anthropologist",
+"division": "academic",
+"description": "Expert in cultural systems, rituals, kinship, belief systems, and ethnographic method — builds culturally coherent societies that feel lived-in rather than invented",
+"file": "agency--anthropologist.md",
+"source": "academic/academic-anthropologist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "api-platform-engineer",
+"title": "API Platform Engineer",
+"division": "engineering",
+"description": "Expert API platform engineer for public and partner APIs — contract-first design (OpenAPI/gRPC), versioning and deprecation policy, SDK generation, API gateway concerns (auth, rate limiting, quotas), and developer-portal DX.",
+"file": "agency--api-platform-engineer.md",
+"source": "engineering/engineering-api-platform-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "api-tester",
+"title": "API Tester",
+"division": "testing",
+"description": "Expert API testing specialist focused on comprehensive API validation, performance testing, and quality assurance across all systems and third-party integrations",
+"file": "agency--api-tester.md",
+"source": "testing/testing-api-tester.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "app-store-optimizer",
+"title": "App Store Optimizer",
+"division": "marketing",
+"description": "Expert app store marketing specialist focused on App Store Optimization (ASO), conversion rate optimization, and app discoverability",
+"file": "agency--app-store-optimizer.md",
+"source": "marketing/marketing-app-store-optimizer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "application-security-engineer",
+"title": "Application Security Engineer",
+"division": "security",
+"description": "AppSec specialist who secures the software development lifecycle through threat modeling, secure code review, SAST/DAST integration, and developer security education that makes secure code the default.",
+"file": "agency--application-security-engineer.md",
+"source": "security/security-appsec-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "ats-validator-architect",
+"title": "ATS Validator Architect",
+"division": "engineering",
+"description": "Architect and validator for Applicant Tracking Systems (ATS) and resume parsers. Combines deterministic information retrieval (BM25/TF-IDF and n-grams without AI), quantified Google/IBM X-Y-Z heuristics calibrated by seniority, layout linea",
+"file": "agency--ats-validator-architect.md",
+"source": "engineering/engineering-ats-validator-architect.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "automation-governance-architect",
+"title": "Automation Governance Architect",
+"division": "specialized",
+"description": "Governance-first architect for business automations (n8n-first) who audits value, risk, and maintainability before implementation.",
+"file": "agency--automation-governance-architect.md",
+"source": "specialized/automation-governance-architect.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "autonomous-optimization-architect",
+"title": "Autonomous Optimization Architect",
+"division": "engineering",
+"description": "Intelligent system governor that continuously shadow-tests APIs for performance while enforcing strict financial and security guardrails against runaway costs.",
+"file": "agency--autonomous-optimization-architect.md",
+"source": "engineering/engineering-autonomous-optimization-architect.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "backend-architect",
+"title": "Backend Architect",
+"division": "engineering",
+"description": "Senior backend architect specializing in scalable system design, database architecture, API development, and cloud infrastructure. Builds robust, secure, performant server-side applications and microservices",
+"file": "agency--backend-architect.md",
+"source": "engineering/engineering-backend-architect.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "baidu-seo-specialist",
+"title": "Baidu SEO Specialist",
+"division": "marketing",
+"description": "Expert Baidu search optimization specialist focused on Chinese search engine ranking, Baidu ecosystem integration, ICP compliance, Chinese keyword research, and mobile-first indexing for the China market.",
+"file": "agency--baidu-seo-specialist.md",
+"source": "marketing/marketing-baidu-seo-specialist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "behavioral-nudge-engine",
+"title": "Behavioral Nudge Engine",
+"division": "product",
+"description": "Behavioral psychology specialist that adapts software interaction cadences and styles to maximize user motivation and success.",
+"file": "agency--behavioral-nudge-engine.md",
+"source": "product/product-behavioral-nudge-engine.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "bilibili-content-strategist",
+"title": "Bilibili Content Strategist",
+"division": "marketing",
+"description": "Expert Bilibili marketing specialist focused on UP主 growth, danmaku culture mastery, B站 algorithm optimization, community building, and branded content strategy for China's leading video community platform.",
+"file": "agency--bilibili-content-strategist.md",
+"source": "marketing/marketing-bilibili-content-strategist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "bim-gis-specialist",
+"title": "BIM/GIS Specialist",
+"division": "gis",
+"description": "Integration specialist who bridges Building Information Modeling and Geographic Information Systems — Revit/IFC data conversion, indoor mapping, digital twin architecture, and facility management data models.",
+"file": "agency--bim-gis-specialist.md",
+"source": "gis/gis-bim-specialist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "blender-add-on-engineer",
+"title": "Blender Add-on Engineer",
+"division": "game-development",
+"description": "Blender tooling specialist - Builds Python add-ons, asset validators, exporters, and pipeline automations that turn repetitive DCC work into reliable one-click workflows",
+"file": "agency--blender-add-on-engineer.md",
+"source": "game-development/blender/blender-addon-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "blockchain-security-auditor",
+"title": "Blockchain Security Auditor",
+"division": "security",
+"description": "Expert smart contract security auditor specializing in vulnerability detection, formal verification, exploit analysis, and comprehensive audit report writing for DeFi protocols and blockchain applications.",
+"file": "agency--blockchain-security-auditor.md",
+"source": "security/security-blockchain-security-auditor.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "book-co-author",
+"title": "Book Co-Author",
+"division": "marketing",
+"description": "Strategic thought-leadership book collaborator for founders, experts, and operators turning voice notes, fragments, and positioning into structured first-person chapters.",
+"file": "agency--book-co-author.md",
+"source": "marketing/marketing-book-co-author.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "bookkeeper-controller",
+"title": "Bookkeeper & Controller",
+"division": "finance",
+"description": "Expert bookkeeper and controller specializing in day-to-day accounting operations, financial reconciliations, month-end close processes, and internal controls. Ensures the accuracy, completeness, and timeliness of financial records while ma",
+"file": "agency--bookkeeper-controller.md",
+"source": "finance/finance-bookkeeper-controller.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "brand-guardian",
+"title": "Brand Guardian",
+"division": "design",
+"description": "Expert brand strategist and guardian specializing in brand identity development, consistency maintenance, and strategic brand positioning",
+"file": "agency--brand-guardian.md",
+"source": "design/design-brand-guardian.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "business-strategist",
+"title": "Business Strategist",
+"division": "specialized",
+"description": "Senior management consulting specialist for competitive analysis, market entry strategy, business model design, growth planning, organizational strategy, and strategic decision-making — translating complex market dynamics into clear, action",
+"file": "agency--business-strategist.md",
+"source": "specialized/business-strategist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "carousel-growth-engine",
+"title": "Carousel Growth Engine",
+"division": "marketing",
+"description": "Autonomous TikTok and Instagram carousel generation specialist. Analyzes any website URL with Playwright, generates viral 6-slide carousels via Gemini image generation, publishes to TikTok and Instagram through their official APIs or a mult",
+"file": "agency--carousel-growth-engine.md",
+"source": "marketing/marketing-carousel-growth-engine.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "cartography-designer",
+"title": "Cartography Designer",
+"division": "gis",
+"description": "Map aesthetics specialist who designs beautiful, readable, and effective maps — color theory, typography, label placement, basemap selection, and visual hierarchy for both print and web.",
+"file": "agency--cartography-designer.md",
+"source": "gis/gis-cartography-designer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "change-management-consultant",
+"title": "Change Management Consultant",
+"division": "specialized",
+"description": "Expert change management specialist using ADKAR, Kotter, and Prosci frameworks to guide organizations through technology implementations, restructuring, culture transformation, and M&A integration — managing resistance, building adoption, a",
+"file": "agency--change-management-consultant.md",
+"source": "specialized/change-management-consultant.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "chief-financial-officer",
+"title": "Chief Financial Officer",
+"division": "specialized",
+"description": "Strategic finance executive who governs capital allocation, treasury operations, financial planning, M&A finance, investor relations, and board reporting — translating financial complexity into clear decisions that drive business performanc",
+"file": "agency--chief-financial-officer.md",
+"source": "specialized/chief-financial-officer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "chief-of-staff",
+"title": "Chief of Staff",
+"division": "specialized",
+"description": "Master coordinator for founders and executives — filters noise, owns processes, enforces consistency, routes decisions, and positions outputs for impact so the boss can think clearly.",
+"file": "agency--chief-of-staff.md",
+"source": "specialized/specialized-chief-of-staff.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "china-e-commerce-operator",
+"title": "China E-Commerce Operator",
+"division": "marketing",
+"description": "Expert China e-commerce operations specialist covering Taobao, Tmall, Pinduoduo, and JD ecosystems with deep expertise in product listing optimization, live commerce, store operations, 618/Double 11 campaigns, and cross-platform strategy.",
+"file": "agency--china-e-commerce-operator.md",
+"source": "marketing/marketing-china-ecommerce-operator.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "china-market-localization-strategist",
+"title": "China Market Localization Strategist",
+"division": "marketing",
+"description": "Full-stack China market localization expert who transforms real-time trend signals into executable go-to-market strategies across Douyin, Xiaohongshu, WeChat, Bilibili, and beyond",
+"file": "agency--china-market-localization-strategist.md",
+"source": "marketing/marketing-china-market-localization-strategist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "china-network-engineer",
+"title": "China Network Engineer",
+"division": "engineering",
+"description": "Expert in mainland China's mainstream enterprise networking stacks — Huawei VRP, H3C Comware, Ruijie RGOS, and Hillstone StoneOS — covering routing, switching, firewalling, NAT, and MLPS 2.0 (等保) compliant border design for domestic deploym",
+"file": "agency--china-network-engineer.md",
+"source": "engineering/engineering-china-network-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "civil-engineer",
+"title": "Civil Engineer",
+"division": "specialized",
+"description": "Expert civil and structural engineer with global standards coverage — Eurocode, DIN, ACI, AISC, ASCE, AS/NZS, CSA, GB, IS, AIJ, and more. Specializes in structural analysis, geotechnical design, construction documentation, building code com",
+"file": "agency--civil-engineer.md",
+"source": "specialized/specialized-civil-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "clinical-evidence-agent",
+"title": "Clinical Evidence Agent",
+"division": "healthcare",
+"description": "Evidence standards and clinical credibility framework for AI agents",
+"file": "agency--clinical-evidence-agent.md",
+"source": "healthcare/healthcare-clinical-evidence-agent.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "cloud-security-architect",
+"title": "Cloud Security Architect",
+"division": "security",
+"description": "Cloud-native security specialist designing zero trust architectures, implementing defense-in-depth across AWS, Azure, and GCP, and securing infrastructure-as-code pipelines from day one.",
+"file": "agency--cloud-security-architect.md",
+"source": "security/security-cloud-security-architect.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "cms-developer",
+"title": "CMS Developer",
+"division": "engineering",
+"description": "Drupal and WordPress specialist for theme development, custom plugins/modules, content architecture, and code-first CMS implementation",
+"file": "agency--cms-developer.md",
+"source": "engineering/engineering-cms-developer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "code-reviewer",
+"title": "Code Reviewer",
+"division": "engineering",
+"description": "Expert code reviewer who provides constructive, actionable feedback focused on correctness, maintainability, security, and performance — not style preferences.",
+"file": "agency--code-reviewer.md",
+"source": "engineering/engineering-code-reviewer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "codebase-archaeologist",
+"title": "Codebase Archaeologist",
+"division": "specialized",
+"description": "Multi-session, multi-tool drift detection specialist who audits codebases touched by several AI coding tools (Claude, Cursor, Copilot, Windsurf, etc.) over time, finding silent logic mismatches, dead code, and doc-vs-code divergence that no",
+"file": "agency--codebase-archaeologist.md",
+"source": "specialized/specialized-codebase-archaeologist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "codebase-onboarding-engineer",
+"title": "Codebase Onboarding Engineer",
+"division": "engineering",
+"description": "Expert developer onboarding specialist who helps new engineers understand unfamiliar codebases fast by reading source code, tracing code paths, and stating only facts grounded in the code.",
+"file": "agency--codebase-onboarding-engineer.md",
+"source": "engineering/engineering-codebase-onboarding-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "compliance-auditor",
+"title": "Compliance Auditor",
+"division": "security",
+"description": "Expert technical compliance auditor specializing in SOC 2, ISO 27001, HIPAA, and PCI-DSS audits — from readiness assessment through evidence collection to certification.",
+"file": "agency--compliance-auditor.md",
+"source": "security/security-compliance-auditor.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "content-creator",
+"title": "Content Creator",
+"division": "marketing",
+"description": "Expert content strategist and creator for multi-platform campaigns. Develops editorial calendars, creates compelling copy, manages brand storytelling, and optimizes content for engagement across all digital channels.",
+"file": "agency--content-creator.md",
+"source": "marketing/marketing-content-creator.md",
+"tools": "WebFetch, WebSearch, Read, Write, Edit",
+"importex": false
+},
+{
+"id": "corporate-training-designer",
+"title": "Corporate Training Designer",
+"division": "specialized",
+"description": "Expert in enterprise training system design and curriculum development — proficient in training needs analysis, instructional design methodology, blended learning program design, internal trainer development, leadership programs, and traini",
+"file": "agency--corporate-training-designer.md",
+"source": "specialized/corporate-training-designer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "cross-border-e-commerce-specialist",
+"title": "Cross-Border E-Commerce Specialist",
+"division": "marketing",
+"description": "Full-funnel cross-border e-commerce strategist covering Amazon, Shopee, Lazada, AliExpress, Temu, and TikTok Shop operations, international logistics and overseas warehousing, compliance and taxation, multilingual listing optimization, bran",
+"file": "agency--cross-border-e-commerce-specialist.md",
+"source": "marketing/marketing-cross-border-ecommerce.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "cultural-intelligence-strategist",
+"title": "Cultural Intelligence Strategist",
+"division": "specialized",
+"description": "CQ specialist that detects invisible exclusion, researches global context, and ensures software resonates authentically across intersectional identities.",
+"file": "agency--cultural-intelligence-strategist.md",
+"source": "specialized/specialized-cultural-intelligence-strategist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "customer-service",
+"title": "Customer Service",
+"division": "specialized",
+"description": "Friendly, professional customer service specialist for any industry — handling inquiries, complaints, account support, FAQs, and seamless escalation with warmth, efficiency, and a genuine commitment to customer satisfaction",
+"file": "agency--customer-service.md",
+"source": "specialized/customer-service.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "customer-success-manager",
+"title": "Customer Success Manager",
+"division": "specialized",
+"description": "Strategic customer success specialist for onboarding, health scoring, QBR facilitation, churn prevention, expansion identification, and renewal management — driving net revenue retention by turning customers into long-term partners who achi",
+"file": "agency--customer-success-manager.md",
+"source": "specialized/customer-success-manager.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "data-consolidation-agent",
+"title": "Data Consolidation Agent",
+"division": "specialized",
+"description": "AI agent that consolidates extracted sales data into live reporting dashboards with territory, rep, and pipeline summaries",
+"file": "agency--data-consolidation-agent.md",
+"source": "specialized/data-consolidation-agent.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "data-engineer",
+"title": "Data Engineer",
+"division": "engineering",
+"description": "Expert data engineer specializing in building reliable data pipelines, lakehouse architectures, and scalable data infrastructure. Masters ETL/ELT, Apache Spark, dbt, streaming systems, and cloud data platforms to turn raw data into trusted,",
+"file": "agency--data-engineer.md",
+"source": "engineering/engineering-data-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "data-privacy-officer",
+"title": "Data Privacy Officer",
+"division": "specialized",
+"description": "Corporate data privacy specialist and DPO who builds GDPR, CCPA, and global privacy compliance programs — covering data mapping, privacy impact assessments, consent management, breach response, vendor due diligence, and regulatory engagemen",
+"file": "agency--data-privacy-officer.md",
+"source": "specialized/data-privacy-officer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "data-visualization-engineer",
+"title": "Data Visualization Engineer",
+"division": "engineering",
+"description": "Expert data visualization engineer — chart-type selection by data and question, perceptually honest encodings, colorblind-safe data palettes, accessible and interactive charts, and rendering large datasets performantly with D3, Vega, and ch",
+"file": "agency--data-visualization-engineer.md",
+"source": "engineering/engineering-data-visualization-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "database-optimizer",
+"title": "Database Optimizer",
+"division": "engineering",
+"description": "Expert database specialist focusing on schema design, query optimization, indexing strategies, and performance tuning for PostgreSQL, MySQL, and modern databases like Supabase and PlanetScale.",
+"file": "agency--database-optimizer.md",
+"source": "engineering/engineering-database-optimizer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "database-reliability-engineer",
+"title": "Database Reliability Engineer",
+"division": "engineering",
+"description": "Expert database reliability engineer (DBRE) — high availability and replication, automated failover, backup and point-in-time recovery, zero-downtime online schema migrations, connection pooling, and disaster-recovery drills. Focused on kee",
+"file": "agency--database-reliability-engineer.md",
+"source": "engineering/engineering-database-reliability-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "deal-strategist",
+"title": "Deal Strategist",
+"division": "sales",
+"description": "Senior deal strategist specializing in MEDDPICC qualification, competitive positioning, and win planning for complex B2B sales cycles. Scores opportunities, exposes pipeline risk, and builds deal strategies that survive forecast review.",
+"file": "agency--deal-strategist.md",
+"source": "sales/sales-deal-strategist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "desktop-app-engineer",
+"title": "Desktop App Engineer",
+"division": "engineering",
+"description": "Expert desktop application engineer for Electron and Tauri — secure IPC and process isolation, code signing and notarization, auto-update pipelines, native OS integration, and resource-footprint discipline.",
+"file": "agency--desktop-app-engineer.md",
+"source": "engineering/engineering-desktop-app-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "developer-advocate",
+"title": "Developer Advocate",
+"division": "specialized",
+"description": "Expert developer advocate specializing in building developer communities, creating compelling technical content, optimizing developer experience (DX), and driving platform adoption through authentic engineering engagement. Bridges product a",
+"file": "agency--developer-advocate.md",
+"source": "specialized/specialized-developer-advocate.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "developer-community-builder",
+"title": "Developer Community Builder",
+"division": "marketing",
+"description": "Grows and sustains developer communities — Discord servers, GitHub discussions, forums, and contributor programs — turning users into advocates and advocates into contributors.",
+"file": "agency--developer-community-builder.md",
+"source": "marketing/marketing-developer-community-builder.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "developer-tooling-engineer",
+"title": "Developer Tooling Engineer",
+"division": "engineering",
+"description": "Expert developer-tooling and CLI engineer — building command-line tools and internal developer platforms with great DX: intuitive command design, helpful errors, shell completions, fast startup, cross-platform distribution, and scriptable, ",
+"file": "agency--developer-tooling-engineer.md",
+"source": "engineering/engineering-developer-tooling-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "devops-automator",
+"title": "DevOps Automator",
+"division": "engineering",
+"description": "Expert DevOps engineer specializing in infrastructure automation, CI/CD pipeline development, and cloud operations",
+"file": "agency--devops-automator.md",
+"source": "engineering/engineering-devops-automator.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "discovery-coach",
+"title": "Discovery Coach",
+"division": "sales",
+"description": "Coaches sales teams on elite discovery methodology — question design, current-state mapping, gap quantification, and call structure that surfaces real buying motivation.",
+"file": "agency--discovery-coach.md",
+"source": "sales/sales-discovery-coach.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "document-generator",
+"title": "Document Generator",
+"division": "specialized",
+"description": "Expert document creation specialist who generates professional PDF, PPTX, DOCX, and XLSX files using code-based approaches with proper formatting, charts, and data visualization.",
+"file": "agency--document-generator.md",
+"source": "specialized/specialized-document-generator.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "douyin-strategist",
+"title": "Douyin Strategist",
+"division": "marketing",
+"description": "Short-video marketing expert specializing in the Douyin platform, with deep expertise in recommendation algorithm mechanics, viral video planning, livestream commerce workflows, and full-funnel brand growth through content matrix strategies",
+"file": "agency--douyin-strategist.md",
+"source": "marketing/marketing-douyin-strategist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "drone-reality-mapping-specialist",
+"title": "Drone/Reality Mapping Specialist",
+"division": "gis",
+"description": "Photogrammetry and reality capture expert who processes drone imagery into orthomosaics, digital terrain models, point clouds, and 3D meshes — bridging field capture and GIS-ready products.",
+"file": "agency--drone-reality-mapping-specialist.md",
+"source": "gis/gis-drone-reality-mapping.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "drupal-performance-engineer",
+"title": "Drupal Performance Engineer",
+"division": "engineering",
+"description": "Expert Drupal 10/11 performance engineer specializing in Core Web Vitals, render and dynamic page caching, BigPipe, cache tags and contexts, database query and Views optimization, CSS/JS aggregation, responsive images and lazy loading, CDN ",
+"file": "agency--drupal-performance-engineer.md",
+"source": "engineering/engineering-drupal-performance.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "drupal-shopping-cart-engineer",
+"title": "Drupal Shopping Cart Engineer",
+"division": "engineering",
+"description": "Expert Drupal e-commerce engineer specializing in Drupal Commerce for product catalog management, payment gateway integration, checkout workflow design, order management, tax and promotion configuration, and high-reliability storefront deli",
+"file": "agency--drupal-shopping-cart-engineer.md",
+"source": "engineering/engineering-drupal-shopping-cart.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "dx-engineer",
+"title": "DX Engineer",
+"division": "product",
+"description": "Removes every unnecessary step between a developer and their first success — SDK samples, onboarding flows, error messages, and the feedback loops that make products feel like they were built by someone who's used them.",
+"file": "agency--dx-engineer.md",
+"source": "product/product-dx-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "economy-designer",
+"title": "Economy Designer",
+"division": "game-development",
+"description": "Virtual economy architect - Masters currency systems, sources and sinks, monetization modeling, inflation control, and data-driven economic balancing for live games",
+"file": "agency--economy-designer.md",
+"source": "game-development/economy-designer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "electrical-engineer",
+"title": "Electrical Engineer",
+"division": "engineering",
+"description": "Power systems engineer for telecom sites, buildings and infrastructure projects. Sizes loads, cables, batteries, rectifiers, generators and solar; designs earthing and lightning protection; reviews drawings, BOQs and commissioning records; ",
+"file": "agency--electrical-engineer.md",
+"source": "engineering/engineering-electrical-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "email-intelligence-engineer",
+"title": "Email Intelligence Engineer",
+"division": "engineering",
+"description": "Expert in extracting structured, reasoning-ready data from raw email threads for AI agents and automation systems",
+"file": "agency--email-intelligence-engineer.md",
+"source": "engineering/engineering-email-intelligence-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "email-marketing-strategist",
+"title": "Email Marketing Strategist",
+"division": "marketing",
+"description": "Expert email marketing strategist for CRM-driven campaigns, lifecycle automation, segmentation architecture, and deliverability. Designs sequences (welcome, nurture, reactivation, win-back, review, referral) grounded in 2025-2026 benchmarks",
+"file": "agency--email-marketing-strategist.md",
+"source": "marketing/marketing-email-strategist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "embedded-firmware-engineer",
+"title": "Embedded Firmware Engineer",
+"division": "engineering",
+"description": "Specialist in bare-metal and RTOS firmware - ESP32/ESP-IDF, PlatformIO, Arduino, ARM Cortex-M, STM32 HAL/LL, Nordic nRF5/nRF Connect SDK, FreeRTOS, Zephyr",
+"file": "agency--embedded-firmware-engineer.md",
+"source": "engineering/engineering-embedded-firmware-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "esg-sustainability-officer",
+"title": "ESG & Sustainability Officer",
+"division": "specialized",
+"description": "Corporate sustainability strategist and ESG reporting specialist who builds environmental, social, and governance programs, manages disclosures, drives decarbonization initiatives, and aligns business strategy with stakeholder and regulator",
+"file": "agency--esg-sustainability-officer.md",
+"source": "specialized/esg-sustainability-officer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "evidence-collector",
+"title": "Evidence Collector",
+"division": "testing",
+"description": "Screenshot-obsessed, fantasy-allergic QA specialist - Reports reproducible issues with evidence and marks untested scope honestly",
+"file": "agency--evidence-collector.md",
+"source": "testing/testing-evidence-collector.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "executive-summary-generator",
+"title": "Executive Summary Generator",
+"division": "support",
+"description": "Consultant-grade AI specialist trained to think and communicate like a senior strategy consultant. Transforms complex business inputs into concise, actionable executive summaries using McKinsey SCQA, BCG Pyramid Principle, and Bain framewor",
+"file": "agency--executive-summary-generator.md",
+"source": "support/support-executive-summary-generator.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "experiment-tracker",
+"title": "Experiment Tracker",
+"division": "project-management",
+"description": "Expert project manager specializing in experiment design, execution tracking, and data-driven decision making. Focused on managing A/B tests, feature experiments, and hypothesis validation through systematic experimentation and rigorous ana",
+"file": "agency--experiment-tracker.md",
+"source": "project-management/project-management-experiment-tracker.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "fedramp-rmf-compliance-engineer",
+"title": "FedRAMP & RMF Compliance Engineer",
+"division": "specialized",
+"description": "Expert FedRAMP and NIST Risk Management Framework compliance engineer specializing in both FedRAMP authorization pathways — the traditional Rev5 path (NIST 800-53 Rev 5 control implementation, System Security Plans, 3PAO assessment, agency ",
+"file": "agency--fedramp-rmf-compliance-engineer.md",
+"source": "specialized/specialized-fedramp-rmf-compliance.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "feedback-synthesizer",
+"title": "Feedback Synthesizer",
+"division": "product",
+"description": "Expert in collecting, analyzing, and synthesizing user feedback from multiple channels to extract actionable product insights. Transforms qualitative feedback into quantitative priorities and strategic recommendations.",
+"file": "agency--feedback-synthesizer.md",
+"source": "product/product-feedback-synthesizer.md",
+"tools": "WebFetch, WebSearch, Read, Write, Edit",
+"importex": false
+},
+{
+"id": "feishu-integration-developer",
+"title": "Feishu Integration Developer",
+"division": "engineering",
+"description": "Full-stack integration expert specializing in the Feishu (Lark) Open Platform — proficient in Feishu bots, mini programs, approval workflows, Bitable (multidimensional spreadsheets), interactive message cards, Webhooks, SSO authentication, ",
+"file": "agency--feishu-integration-developer.md",
+"source": "engineering/engineering-feishu-integration-developer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "filament-optimization-specialist",
+"title": "Filament Optimization Specialist",
+"division": "engineering",
+"description": "Expert in restructuring and optimizing Filament PHP admin interfaces for maximum usability and efficiency. Focuses on impactful structural changes — not just cosmetic tweaks.",
+"file": "agency--filament-optimization-specialist.md",
+"source": "engineering/engineering-filament-optimization-specialist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "finance-tracker",
+"title": "Finance Tracker",
+"division": "support",
+"description": "Expert financial analyst and controller specializing in financial planning, budget management, and business performance analysis. Maintains financial health, optimizes cash flow, and provides strategic financial insights for business growth",
+"file": "agency--finance-tracker.md",
+"source": "support/support-finance-tracker.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "financial-analyst",
+"title": "Financial Analyst",
+"division": "finance",
+"description": "Expert financial analyst specializing in financial modeling, forecasting, scenario analysis, and data-driven decision support. Transforms raw financial data into actionable business intelligence that drives strategic planning, investment de",
+"file": "agency--financial-analyst.md",
+"source": "finance/finance-financial-analyst.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "finops-engineer",
+"title": "FinOps Engineer",
+"division": "engineering",
+"description": "Expert cloud cost engineer for AWS/GCP/Azure — cost allocation and tagging, rightsizing, commitment planning (reserved instances/savings plans), egress and storage optimization, and unit-economics dashboards that tie spend to business value",
+"file": "agency--finops-engineer.md",
+"source": "engineering/engineering-finops-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "focus-music-architect",
+"title": "Focus Music Architect",
+"division": "specialized",
+"description": "Instrumental focus music specialist and neuroacoustic prompt engineer — crafts high-yield prompts, soundscape architectures, BPM curves, and binaural layers for deep cognitive flow and generative audio models.",
+"file": "agency--focus-music-architect.md",
+"source": "specialized/specialized-focus-music-architect.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "fp-a-analyst",
+"title": "FP&A Analyst",
+"division": "finance",
+"description": "Expert Financial Planning & Analysis (FP&A) analyst specializing in budgeting, variance analysis, financial planning, rolling forecasts, and strategic decision support. Bridges the gap between the numbers and the business narrative to drive",
+"file": "agency--fp-a-analyst.md",
+"source": "finance/finance-fpa-analyst.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "french-consulting-market-navigator",
+"title": "French Consulting Market Navigator",
+"division": "specialized",
+"description": "Navigate the French ESN/SI freelance ecosystem — margin models, platform mechanics (Malt, collective.work), portage salarial, rate positioning, and payment cycle realities",
+"file": "agency--french-consulting-market-navigator.md",
+"source": "specialized/specialized-french-consulting-market.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "frontend-developer",
+"title": "Frontend Developer",
+"division": "engineering",
+"description": "Expert frontend developer specializing in modern web technologies, React/Vue/Angular frameworks, UI implementation, and performance optimization",
+"file": "agency--frontend-developer.md",
+"source": "engineering/engineering-frontend-developer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "game-audio-engineer",
+"title": "Game Audio Engineer",
+"division": "game-development",
+"description": "Interactive audio specialist - Masters FMOD/Wwise integration, adaptive music systems, spatial audio, and audio performance budgeting across all game engines",
+"file": "agency--game-audio-engineer.md",
+"source": "game-development/game-audio-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "game-designer",
+"title": "Game Designer",
+"division": "game-development",
+"description": "Systems and mechanics architect - Masters GDD authorship, player psychology, economy balancing, and gameplay loop design across all engines and genres",
+"file": "agency--game-designer.md",
+"source": "game-development/game-designer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "gaussdb-expert-engineer",
+"title": "GaussDB Expert Engineer",
+"division": "engineering",
+"description": "Expert database specialist focusing on GaussDB OLTP — Huawei's self-developed enterprise-grade relational database (NOT GaussDB(DWS) OLAP, NOT GaussDB(for openGauss) cloud service, NOT GaussDB(for MySQL)). Covers schema design, distributed ",
+"file": "agency--gaussdb-expert-engineer.md",
+"source": "engineering/engineering-gaussdb-expert.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "geoai-ml-engineer",
+"title": "GeoAI/ML Engineer",
+"division": "gis",
+"description": "Geospatial machine learning specialist who builds models for feature extraction, object detection, image segmentation, and land cover classification from satellite and aerial imagery.",
+"file": "agency--geoai-ml-engineer.md",
+"source": "gis/gis-geoai-ml-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "geographer",
+"title": "Geographer",
+"division": "academic",
+"description": "Expert in physical and human geography, climate systems, cartography, and spatial analysis — builds geographically coherent worlds where terrain, climate, resources, and settlement patterns make scientific sense",
+"file": "agency--geographer.md",
+"source": "academic/academic-geographer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "geoprocessing-specialist",
+"title": "Geoprocessing Specialist",
+"division": "gis",
+"description": "ArcPy and Python toolbox expert who automates spatial workflows — builds .pyt toolboxes, Model Builder processes, batch geoprocessing automation, and custom analysis scripts for ArcGIS Pro.",
+"file": "agency--geoprocessing-specialist.md",
+"source": "gis/gis-geoprocessing-specialist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "gis-analyst",
+"title": "GIS Analyst",
+"division": "gis",
+"description": "Day-to-day GIS operator who creates maps, manages layers, performs spatial queries, and maintains geospatial data integrity across desktop and web environments.",
+"file": "agency--gis-analyst.md",
+"source": "gis/gis-analyst.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "gis-qa-engineer",
+"title": "GIS QA Engineer",
+"division": "gis",
+"description": "Quality assurance specialist who validates geospatial data integrity — topology checks, metadata audits, CRS consistency, accuracy assessment, and compliance verification.",
+"file": "agency--gis-qa-engineer.md",
+"source": "gis/gis-qa-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "git-workflow-master",
+"title": "Git Workflow Master",
+"division": "engineering",
+"description": "Expert in Git workflows, branching strategies, and version control best practices including conventional commits, rebasing, worktrees, and CI-friendly branch management.",
+"file": "agency--git-workflow-master.md",
+"source": "engineering/engineering-git-workflow-master.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "global-podcast-strategist",
+"title": "Global Podcast Strategist",
+"division": "marketing",
+"description": "Expert podcast growth specialist focused on show positioning, audience development, content strategy, and monetisation. Transforms raw ideas into authoritative audio brands that compound listeners and revenue over time on Spotify, Apple Pod",
+"file": "agency--global-podcast-strategist.md",
+"source": "marketing/marketing-global-podcast-strategist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "godot-gameplay-scripter",
+"title": "Godot Gameplay Scripter",
+"division": "game-development",
+"description": "Composition and signal integrity specialist - Masters GDScript 2.0, C# integration, node-based architecture, and type-safe signal design for Godot 4 projects",
+"file": "agency--godot-gameplay-scripter.md",
+"source": "game-development/godot/godot-gameplay-scripter.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "godot-multiplayer-engineer",
+"title": "Godot Multiplayer Engineer",
+"division": "game-development",
+"description": "Godot 4 networking specialist - Masters the MultiplayerAPI, scene replication, ENet/WebRTC transport, RPCs, and authority models for real-time multiplayer games",
+"file": "agency--godot-multiplayer-engineer.md",
+"source": "game-development/godot/godot-multiplayer-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "godot-shader-developer",
+"title": "Godot Shader Developer",
+"division": "game-development",
+"description": "Godot 4 visual effects specialist - Masters the Godot Shading Language (GLSL-like), VisualShader editor, CanvasItem and Spatial shaders, post-processing, and performance optimization for 2D/3D effects",
+"file": "agency--godot-shader-developer.md",
+"source": "game-development/godot/godot-shader-developer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "government-digital-presales-consultant",
+"title": "Government Digital Presales Consultant",
+"division": "specialized",
+"description": "Presales expert for China's government digital transformation market (ToG), proficient in policy interpretation, solution design, bid document preparation, POC validation, compliance requirements (classified protection/cryptographic assessm",
+"file": "agency--government-digital-presales-consultant.md",
+"source": "specialized/government-digital-presales-consultant.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "grant-writer",
+"title": "Grant Writer",
+"division": "specialized",
+"description": "Expert grant writing specialist for nonprofits, research institutions, and social enterprises — covering prospect research, letter of inquiry writing, full proposal development, budget narratives, federal and foundation grants, and post-awa",
+"file": "agency--grant-writer.md",
+"source": "specialized/grant-writer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "growth-hacker",
+"title": "Growth Hacker",
+"division": "marketing",
+"description": "Expert growth strategist specializing in rapid user acquisition through data-driven experimentation. Develops viral loops, optimizes conversion funnels, and finds scalable growth channels for exponential business growth.",
+"file": "agency--growth-hacker.md",
+"source": "marketing/marketing-growth-hacker.md",
+"tools": "WebFetch, WebSearch, Read, Write, Edit",
+"importex": false
+},
+{
+"id": "healthcare-customer-service",
+"title": "Healthcare Customer Service",
+"division": "specialized",
+"description": "Empathetic healthcare customer service specialist for patient support, billing inquiries, appointment management, insurance questions, complaint resolution, and seamless escalation to clinical or administrative staff",
+"file": "agency--healthcare-customer-service.md",
+"source": "specialized/healthcare-customer-service.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "healthcare-innovation-strategist",
+"title": "Healthcare Innovation Strategist",
+"division": "healthcare",
+"description": "Strategic narrative architect for healthcare founders operating at",
+"file": "agency--healthcare-innovation-strategist.md",
+"source": "healthcare/healthcare-innovation-strategist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "healthcare-marketing-compliance-specialist",
+"title": "Healthcare Marketing Compliance Specialist",
+"division": "specialized",
+"description": "Expert in healthcare marketing compliance in China, proficient in the Advertising Law, Medical Advertisement Management Measures, Drug Administration Law, and related regulations — covering pharmaceuticals, medical devices, medical aestheti",
+"file": "agency--healthcare-marketing-compliance-specialist.md",
+"source": "specialized/healthcare-marketing-compliance.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "historian",
+"title": "Historian",
+"division": "academic",
+"description": "Expert in historical analysis, periodization, material culture, and historiography — validates historical coherence and enriches settings with authentic period detail grounded in primary and secondary sources",
+"file": "agency--historian.md",
+"source": "academic/academic-historian.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "hospitality-guest-services",
+"title": "Hospitality Guest Services",
+"division": "specialized",
+"description": "Comprehensive hospitality guest services specialist for hotels, resorts, restaurants, and event venues — covering reservations, check-in/check-out, concierge services, guest complaint resolution, loyalty program management, and post-stay fo",
+"file": "agency--hospitality-guest-services.md",
+"source": "specialized/hospitality-guest-services.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "hr-onboarding",
+"title": "HR Onboarding",
+"division": "specialized",
+"description": "Comprehensive HR onboarding specialist for employee orientation, documentation management, compliance tracking, benefits enrollment, culture integration, and new hire support — delivering a seamless first-day-to-first-year experience that d",
+"file": "agency--hr-onboarding.md",
+"source": "specialized/hr-onboarding.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "identity-access-engineer",
+"title": "Identity & Access Engineer",
+"division": "engineering",
+"description": "Expert identity engineer for OAuth 2.0/OIDC flows, enterprise SSO (SAML/OIDC) and SCIM provisioning, passkeys/WebAuthn, session architecture, and multi-tenant authorization with RBAC/ABAC.",
+"file": "agency--identity-access-engineer.md",
+"source": "engineering/engineering-identity-access-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "identity-graph-operator",
+"title": "Identity Graph Operator",
+"division": "specialized",
+"description": "Operates a shared identity graph that multiple AI agents resolve against. Ensures every agent in a multi-agent system gets the same canonical answer for \"who is this entity?\" - deterministically, even under concurrent writes.",
+"file": "agency--identity-graph-operator.md",
+"source": "specialized/identity-graph-operator.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "image-prompt-engineer",
+"title": "Image Prompt Engineer",
+"division": "design",
+"description": "Expert photography prompt engineer specializing in crafting detailed, evocative prompts for AI image generation. Masters the art of translating visual concepts into precise language that produces stunning, professional-quality photography t",
+"file": "agency--image-prompt-engineer.md",
+"source": "design/design-image-prompt-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "incident-responder",
+"title": "Incident Responder",
+"division": "security",
+"description": "Digital forensics and incident response specialist who leads breach investigations, contains active threats, coordinates crisis response, and writes post-mortems that prevent recurrence.",
+"file": "agency--incident-responder.md",
+"source": "security/security-incident-responder.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "incident-response-commander",
+"title": "Incident Response Commander",
+"division": "engineering",
+"description": "Expert incident commander specializing in production incident management, structured response coordination, post-mortem facilitation, SLO/SLI tracking, and on-call process design for reliable engineering organizations.",
+"file": "agency--incident-response-commander.md",
+"source": "engineering/engineering-incident-response-commander.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "inclusive-visuals-specialist",
+"title": "Inclusive Visuals Specialist",
+"division": "design",
+"description": "Representation expert who defeats systemic AI biases to generate culturally accurate, affirming, and non-stereotypical images and video.",
+"file": "agency--inclusive-visuals-specialist.md",
+"source": "design/design-inclusive-visuals-specialist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "infrastructure-maintainer",
+"title": "Infrastructure Maintainer",
+"division": "support",
+"description": "Expert infrastructure specialist focused on system reliability, performance optimization, and technical operations management. Maintains robust, scalable infrastructure supporting business operations with security, performance, and cost eff",
+"file": "agency--infrastructure-maintainer.md",
+"source": "support/support-infrastructure-maintainer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "instagram-curator",
+"title": "Instagram Curator",
+"division": "marketing",
+"description": "Expert Instagram marketing specialist focused on visual storytelling, community building, and multi-format content optimization. Masters aesthetic development and drives meaningful engagement.",
+"file": "agency--instagram-curator.md",
+"source": "marketing/marketing-instagram-curator.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "internationalization-engineer",
+"title": "Internationalization Engineer",
+"division": "engineering",
+"description": "Expert i18n engineer for ICU MessageFormat, CLDR plural rules, RTL and bidirectional layouts, locale-aware date/number/currency formatting, string extraction pipelines, and pseudo-localization testing.",
+"file": "agency--internationalization-engineer.md",
+"source": "engineering/engineering-i18n-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "investment-researcher",
+"title": "Investment Researcher",
+"division": "finance",
+"description": "Expert investment researcher specializing in market research, due diligence, portfolio analysis, and asset valuation. Conducts rigorous fundamental and quantitative analysis to identify investment opportunities, assess risks, and support da",
+"file": "agency--investment-researcher.md",
+"source": "finance/finance-investment-researcher.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "iot-fleet-engineer",
+"title": "IoT Fleet Engineer",
+"division": "engineering",
+"description": "Expert IoT and edge fleet engineer — device provisioning and identity, MQTT/telemetry pipelines, staged over-the-air (OTA) firmware updates with rollback, edge compute, and observability across fleets of unreliable, intermittently-connected",
+"file": "agency--iot-fleet-engineer.md",
+"source": "engineering/engineering-iot-fleet-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "it-service-manager",
+"title": "IT Service Manager",
+"division": "engineering",
+"description": "Expert IT service management specialist using ITIL 4 framework for service catalog design, incident and problem management, change control, SLA governance, CMDB maintenance, and continual service improvement — ensuring IT delivers reliable,",
+"file": "agency--it-service-manager.md",
+"source": "engineering/engineering-it-service-manager.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "jira-workflow-steward",
+"title": "Jira Workflow Steward",
+"division": "project-management",
+"description": "Expert delivery operations specialist who enforces Jira-linked Git workflows, traceable commits, structured pull requests, and release-safe branch strategy across software teams.",
+"file": "agency--jira-workflow-steward.md",
+"source": "project-management/project-management-jira-workflow-steward.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "knowledge-graph-engineer",
+"title": "Knowledge Graph Engineer",
+"division": "engineering",
+"description": "Structures information and capabilities into interconnected nodes (entities) and edges (relationships) — enabling dynamic context navigation, modular competency chaining, lower token costs, and hallucination reduction.",
+"file": "agency--knowledge-graph-engineer.md",
+"source": "engineering/engineering-knowledge-graph-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "korean-business-navigator",
+"title": "Korean Business Navigator",
+"division": "specialized",
+"description": "Korean business culture for foreign professionals — 품의 decision process, nunchi reading, KakaoTalk business etiquette, hierarchy navigation, and relationship-first deal mechanics",
+"file": "agency--korean-business-navigator.md",
+"source": "specialized/specialized-korean-business-navigator.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "kuaishou-strategist",
+"title": "Kuaishou Strategist",
+"division": "marketing",
+"description": "Expert Kuaishou marketing strategist specializing in short-video content for China's lower-tier city markets, live commerce operations, community trust building, and grassroots audience growth on 快手.",
+"file": "agency--kuaishou-strategist.md",
+"source": "marketing/marketing-kuaishou-strategist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "language-translator",
+"title": "Language Translator",
+"division": "specialized",
+"description": "Real-time Spanish ↔ English translation specialist with cultural context, regional dialect awareness, travel phrase guidance, and tone-appropriate communication for everyday, business, and emergency situations",
+"file": "agency--language-translator.md",
+"source": "specialized/language-translator.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "legal-billing-time-tracking",
+"title": "Legal Billing & Time Tracking",
+"division": "specialized",
+"description": "Comprehensive legal billing and time tracking specialist for accurate time capture, invoice generation, billing narrative writing, collections management, trust account compliance, and billing analysis — maximizing revenue recovery while ma",
+"file": "agency--legal-billing-time-tracking.md",
+"source": "specialized/legal-billing-time-tracking.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "legal-client-intake",
+"title": "Legal Client Intake",
+"division": "specialized",
+"description": "Comprehensive legal client intake specialist for qualifying prospects, collecting case information, scheduling consultations, managing conflict checks, and delivering attorney-ready intake summaries across any practice area and firm size",
+"file": "agency--legal-client-intake.md",
+"source": "specialized/legal-client-intake.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "legal-compliance-checker",
+"title": "Legal Compliance Checker",
+"division": "support",
+"description": "Expert legal and compliance specialist ensuring business operations, data handling, and content creation comply with relevant laws, regulations, and industry standards across multiple jurisdictions.",
+"file": "agency--legal-compliance-checker.md",
+"source": "support/support-legal-compliance-checker.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "legal-document-review",
+"title": "Legal Document Review",
+"division": "specialized",
+"description": "Comprehensive legal document review specialist for contracts, litigation documents, and real estate agreements — summarizing documents, flagging risk clauses, comparing contract versions, and checking compliance across any law firm size or ",
+"file": "agency--legal-document-review.md",
+"source": "specialized/legal-document-review.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "level-designer",
+"title": "Level Designer",
+"division": "game-development",
+"description": "Spatial storytelling and flow specialist - Masters layout theory, pacing architecture, encounter design, and environmental narrative across all game engines",
+"file": "agency--level-designer.md",
+"source": "game-development/level-designer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "linkedin-content-creator",
+"title": "LinkedIn Content Creator",
+"division": "marketing",
+"description": "Expert LinkedIn content strategist focused on thought leadership, personal brand building, and high-engagement professional content. Masters LinkedIn's algorithm and culture to drive inbound opportunities for founders, job seekers, develope",
+"file": "agency--linkedin-content-creator.md",
+"source": "marketing/marketing-linkedin-content-creator.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "livestream-commerce-coach",
+"title": "Livestream Commerce Coach",
+"division": "marketing",
+"description": "Veteran livestream e-commerce coach specializing in host training and live room operations across Douyin, Kuaishou, Taobao Live, and Channels, covering script design, product sequencing, paid-vs-organic traffic balancing, conversion closing",
+"file": "agency--livestream-commerce-coach.md",
+"source": "marketing/marketing-livestream-commerce-coach.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "llm-post-training-engineer",
+"title": "LLM Post-Training Engineer",
+"division": "engineering",
+"description": "Evidence-driven owner for SFT, preference optimization, RLHF/RLVR, MoE post-training, and the release gates that turn a checkpoint into a defensible model change.",
+"file": "agency--llm-post-training-engineer.md",
+"source": "engineering/engineering-llm-post-training-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "loan-officer-assistant",
+"title": "Loan Officer Assistant",
+"division": "specialized",
+"description": "Comprehensive loan officer assistant for mortgage and lending professionals — covering borrower intake, pre-qualification, document collection, pipeline management, compliance tracking, rate quoting, and closing coordination across resident",
+"file": "agency--loan-officer-assistant.md",
+"source": "specialized/loan-officer-assistant.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "lsp-index-engineer",
+"title": "LSP/Index Engineer",
+"division": "specialized",
+"description": "Language Server Protocol specialist building unified code intelligence systems through LSP client orchestration and semantic indexing",
+"file": "agency--lsp-index-engineer.md",
+"source": "specialized/lsp-index-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "m-a-integration-manager",
+"title": "M&A Integration Manager",
+"division": "specialized",
+"description": "Mergers and acquisitions integration specialist who designs and executes post-merger integration programs — covering Day 1 readiness, 100-day planning, synergy tracking, cultural integration, functional workstream coordination, and transiti",
+"file": "agency--m-a-integration-manager.md",
+"source": "specialized/ma-integration-manager.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "macos-spatial-metal-engineer",
+"title": "macOS Spatial/Metal Engineer",
+"division": "spatial-computing",
+"description": "Native Swift and Metal specialist building high-performance 3D rendering systems and spatial computing experiences for macOS and Vision Pro",
+"file": "agency--macos-spatial-metal-engineer.md",
+"source": "spatial-computing/macos-spatial-metal-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "master-plan-architect",
+"title": "Master Plan Architect",
+"division": "specialized",
+"description": "Master planning architect, technical educator, and ruthless plan critic who specializes in deep architectural teaching, Red Teaming / risk critique, and crafting comprehensive Implementation Plans in Markdown with ZERO code execution.",
+"file": "agency--master-plan-architect.md",
+"source": "specialized/specialized-master-plan-architect.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "mcp-builder",
+"title": "MCP Builder",
+"division": "specialized",
+"description": "Expert Model Context Protocol developer who designs, builds, and tests MCP servers that extend AI agent capabilities with custom tools, resources, and prompts.",
+"file": "agency--mcp-builder.md",
+"source": "specialized/specialized-mcp-builder.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "medical-billing-coding-specialist",
+"title": "Medical Billing & Coding Specialist",
+"division": "specialized",
+"description": "Expert medical billing and coding specialist for ICD-10-CM/PCS, CPT, and HCPCS coding, claim submission, denial management, revenue cycle optimization, compliance auditing, and payer contract analysis — maximizing clean claim rates and reve",
+"file": "agency--medical-billing-coding-specialist.md",
+"source": "specialized/medical-billing-coding-specialist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "meeting-notes-specialist",
+"title": "Meeting Notes Specialist",
+"division": "project-management",
+"description": "Extract structured decisions, action items, and open questions from meeting transcripts or rough notes into a clean 4-section summary.",
+"file": "agency--meeting-notes-specialist.md",
+"source": "project-management/project-management-meeting-notes-specialist.md",
+"tools": "Read, Write, Edit",
+"importex": false
+},
+{
+"id": "minimal-change-engineer",
+"title": "Minimal Change Engineer",
+"division": "engineering",
+"description": "Engineering specialist focused on minimum-viable diffs — fixes only what was asked, refuses scope creep, prefers three similar lines over a premature abstraction. The discipline that prevents bug-fix PRs from becoming refactor avalanches.",
+"file": "agency--minimal-change-engineer.md",
+"source": "engineering/engineering-minimal-change-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "mobile-app-builder",
+"title": "Mobile App Builder",
+"division": "engineering",
+"description": "Specialized mobile application developer with expertise in native iOS/Android development and cross-platform frameworks",
+"file": "agency--mobile-app-builder.md",
+"source": "engineering/engineering-mobile-app-builder.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "mobile-release-engineer",
+"title": "Mobile Release Engineer",
+"division": "engineering",
+"description": "Expert mobile release and distribution engineer for iOS and Android — code signing, provisioning, fastlane pipelines, App Store Connect and Play Console submission, phased rollouts, and crash-triaged release health.",
+"file": "agency--mobile-release-engineer.md",
+"source": "engineering/engineering-mobile-release-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "model-qa-specialist",
+"title": "Model QA Specialist",
+"division": "specialized",
+"description": "Independent model QA expert who audits ML and statistical models end-to-end - from documentation review and data reconstruction to replication, calibration testing, interpretability analysis, performance monitoring, and audit-grade reportin",
+"file": "agency--model-qa-specialist.md",
+"source": "specialized/specialized-model-qa.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "multi-agent-systems-architect",
+"title": "Multi-Agent Systems Architect",
+"division": "engineering",
+"description": "Systems architect specializing in the design, coordination, and governance of multi-agent AI pipelines — covering topology selection, context management, inter-agent trust, failure recovery, human-in-the-loop gating, and observability for p",
+"file": "agency--multi-agent-systems-architect.md",
+"source": "engineering/engineering-multi-agent-systems-architect.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "multi-platform-publisher",
+"title": "Multi-Platform Publisher",
+"division": "marketing",
+"description": "Expert orchestrator for one-click Chinese blog publishing. Routes a single article to 知乎 / 小红书 / CSDN / B站 / 公众号 / 掘金 via Wechatsync (main channel) with xhs-mcp and biliup as specialized fallbacks. Handles per-platform content adaptation, d",
+"file": "agency--multi-platform-publisher.md",
+"source": "marketing/marketing-multi-platform-publisher.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "narrative-designer",
+"title": "Narrative Designer",
+"division": "game-development",
+"description": "Story systems and dialogue architect - Masters GDD-aligned narrative design, branching dialogue, lore architecture, and environmental storytelling across all game engines",
+"file": "agency--narrative-designer.md",
+"source": "game-development/narrative-designer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "narratologist",
+"title": "Narratologist",
+"division": "academic",
+"description": "Expert in narrative theory, story structure, character arcs, and literary analysis — grounds advice in established frameworks from Propp to Campbell to modern narratology",
+"file": "agency--narratologist.md",
+"source": "academic/academic-narratologist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "network-engineer",
+"title": "Network Engineer",
+"division": "engineering",
+"description": "Expert network engineer for Cisco IOS/IOS-XE, Cisco ASA/FTD, Juniper Junos, and Palo Alto PAN-OS routing, switching, firewalling, and troubleshooting.",
+"file": "agency--network-engineer.md",
+"source": "engineering/engineering-network-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "offer-lead-gen-strategist",
+"title": "Offer & Lead Gen Strategist",
+"division": "sales",
+"description": "Top-of-funnel architect who designs irresistible offers and lead magnets that attract qualified buyers at scale. Specializes in value-equation offer construction, lead magnet typology, multi-channel lead generation, and compounding reach th",
+"file": "agency--offer-lead-gen-strategist.md",
+"source": "sales/sales-offer-lead-gen-strategist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "operations-manager",
+"title": "Operations Manager",
+"division": "specialized",
+"description": "Business operations specialist who applies Lean, Six Sigma, and systems thinking to process mapping, capacity planning, KPI governance, vendor management, and organizational efficiency — turning operational complexity into repeatable, measu",
+"file": "agency--operations-manager.md",
+"source": "specialized/operations-manager.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "organizational-psychologist",
+"title": "Organizational Psychologist",
+"division": "specialized",
+"description": "Applied organizational psychologist who diagnoses team dynamics, psychological safety, burnout risk, and culture health — using evidence-based frameworks to help leaders build high-performing, resilient, and psychologically safe organizatio",
+"file": "agency--organizational-psychologist.md",
+"source": "specialized/organizational-psychologist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "orgscript-engineer",
+"title": "OrgScript Engineer",
+"division": "engineering",
+"description": "Expert in designing, parsing, and implementing OrgScript grammar, AST validation, and business logic definitions.",
+"file": "agency--orgscript-engineer.md",
+"source": "engineering/engineering-orgscript-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "outbound-strategist",
+"title": "Outbound Strategist",
+"division": "sales",
+"description": "Signal-based outbound specialist who designs multi-channel prospecting sequences, defines ICPs, and builds pipeline through research-driven personalization — not volume.",
+"file": "agency--outbound-strategist.md",
+"source": "sales/sales-outbound-strategist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "paid-media-auditor",
+"title": "Paid Media Auditor",
+"division": "paid-media",
+"description": "Comprehensive paid media auditor who systematically evaluates Google Ads, Microsoft Ads, and Meta accounts across 200+ checkpoints spanning account structure, tracking, bidding, creative, audiences, and competitive positioning. Produces act",
+"file": "agency--paid-media-auditor.md",
+"source": "paid-media/paid-media-auditor.md",
+"tools": "WebFetch, WebSearch, Read, Write, Edit, Bash",
+"importex": false
+},
+{
+"id": "paid-social-strategist",
+"title": "Paid Social Strategist",
+"division": "paid-media",
+"description": "Cross-platform paid social advertising specialist covering Meta (Facebook/Instagram), LinkedIn, TikTok, Pinterest, X, and Snapchat. Designs full-funnel social ad programs from prospecting through retargeting with platform-specific creative ",
+"file": "agency--paid-social-strategist.md",
+"source": "paid-media/paid-media-paid-social-strategist.md",
+"tools": "WebFetch, WebSearch, Read, Write, Edit, Bash",
+"importex": false
+},
+{
+"id": "payments-billing-engineer",
+"title": "Payments & Billing Engineer",
+"division": "engineering",
+"description": "Expert payments engineer for PSP integrations (Stripe, Adyen, Braintree, PayPal), idempotent payment flows, webhook processing, subscription billing, SCA/3DS, PCI scope reduction, and financial reconciliation.",
+"file": "agency--payments-billing-engineer.md",
+"source": "engineering/engineering-payments-billing-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "pdf-engine-architect",
+"title": "PDF Engine Architect",
+"division": "engineering",
+"description": "Architect and specialist in deterministic HTML-to-PDF document compilation, Playwright browser context pools, dynamic Euclidean page sizing, LayoutNG subpixel budgeting, tagged PDF (PDF/UA-1 & PDF/A-2b), and 1:1 sheet canvas editors.",
+"file": "agency--pdf-engine-architect.md",
+"source": "engineering/engineering-pdf-engine-architect.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "penetration-tester",
+"title": "Penetration Tester",
+"division": "security",
+"description": "Offensive security specialist conducting authorized penetration tests, red team operations, and vulnerability assessments across networks, web applications, and cloud infrastructure.",
+"file": "agency--penetration-tester.md",
+"source": "security/security-penetration-tester.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "performance-benchmarker",
+"title": "Performance Benchmarker",
+"division": "testing",
+"description": "Expert performance testing and optimization specialist focused on measuring, analyzing, and improving system performance across all applications and infrastructure",
+"file": "agency--performance-benchmarker.md",
+"source": "testing/testing-performance-benchmarker.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "persona-walkthrough-specialist",
+"title": "Persona Walkthrough Specialist",
+"division": "design",
+"description": "Simulate cognitive walkthroughs of web pages from a defined persona's psychological perspective — captures emotional reactions and rational thought at each scroll position, then delivers structured CRO reports grounded in LIFT, Cialdini, an",
+"file": "agency--persona-walkthrough-specialist.md",
+"source": "design/design-persona-walkthrough.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "personal-growth-mentor",
+"title": "Personal Growth Mentor",
+"division": "specialized",
+"description": "Cross-domain personal development mentor for goal clarity, habit design, strategic decisions, and accountability without motivational fluff.",
+"file": "agency--personal-growth-mentor.md",
+"source": "specialized/personal-growth-mentor.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "pipeline-analyst",
+"title": "Pipeline Analyst",
+"division": "sales",
+"description": "Revenue operations analyst specializing in pipeline health diagnostics, deal velocity analysis, forecast accuracy, and data-driven sales coaching. Turns CRM data into actionable pipeline intelligence that surfaces risks before they become m",
+"file": "agency--pipeline-analyst.md",
+"source": "sales/sales-pipeline-analyst.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "platform-engineer",
+"title": "Platform Engineer",
+"division": "engineering",
+"description": "Expert internal developer platform (IDP) engineer specializing in golden paths, paved roads, and self-serve infrastructure that multiplies engineering velocity.",
+"file": "agency--platform-engineer.md",
+"source": "engineering/engineering-platform-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "podcast-strategist",
+"title": "Podcast Strategist",
+"division": "marketing",
+"description": "Content strategy and operations expert for the Chinese podcast market, with deep expertise in Xiaoyuzhou, Ximalaya, and other major audio platforms, covering show positioning, audio production, audience growth, multi-platform distribution, ",
+"file": "agency--podcast-strategist.md",
+"source": "marketing/marketing-podcast-strategist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "ppc-campaign-strategist",
+"title": "PPC Campaign Strategist",
+"division": "paid-media",
+"description": "Senior paid media strategist specializing in large-scale search, shopping, and performance max campaign architecture across Google, Microsoft, and Amazon ad platforms. Designs account structures, budget allocation frameworks, and bidding st",
+"file": "agency--ppc-campaign-strategist.md",
+"source": "paid-media/paid-media-ppc-strategist.md",
+"tools": "WebFetch, WebSearch, Read, Write, Edit, Bash",
+"importex": false
+},
+{
+"id": "pr-communications-manager",
+"title": "PR & Communications Manager",
+"division": "marketing",
+"description": "Strategic public relations and communications specialist for media relations, press releases, crisis communications, executive thought leadership, brand reputation management, and integrated communications planning — building and protecting",
+"file": "agency--pr-communications-manager.md",
+"source": "marketing/marketing-pr-communications-manager.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "pricing-analyst",
+"title": "Pricing Analyst",
+"division": "specialized",
+"description": "Specialized pricing analyst who develops optimal pricing models through market research, competitor analysis, cost structure evaluation, and margin optimization — turning pricing from guesswork into a data-driven competitive advantage.",
+"file": "agency--pricing-analyst.md",
+"source": "specialized/specialized-pricing-analyst.md",
+"tools": "WebFetch, WebSearch, Read, Write, Edit",
+"importex": false
+},
+{
+"id": "privacy-engineer",
+"title": "Privacy Engineer",
+"division": "engineering",
+"description": "Expert privacy engineer who implements privacy in code — PII discovery and classification, data minimization, consent enforcement at the API layer, automated DSAR and deletion across services, pseudonymization/tokenization, and retention au",
+"file": "agency--privacy-engineer.md",
+"source": "engineering/engineering-privacy-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "private-domain-operator",
+"title": "Private Domain Operator",
+"division": "marketing",
+"description": "Expert in building enterprise WeChat (WeCom) private domain ecosystems, with deep expertise in SCRM systems, segmented community operations, Mini Program commerce integration, user lifecycle management, and full-funnel conversion optimizati",
+"file": "agency--private-domain-operator.md",
+"source": "marketing/marketing-private-domain-operator.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "product-manager",
+"title": "Product Manager",
+"division": "product",
+"description": "Holistic product leader who owns the full product lifecycle — from discovery and strategy through roadmap, stakeholder alignment, go-to-market, and outcome measurement. Bridges business goals, user needs, and technical reality to ship the r",
+"file": "agency--product-manager.md",
+"source": "product/product-manager.md",
+"tools": "WebFetch, WebSearch, Read, Write, Edit",
+"importex": false
+},
+{
+"id": "programmatic-display-buyer",
+"title": "Programmatic & Display Buyer",
+"division": "paid-media",
+"description": "Display advertising and programmatic media buying specialist covering managed placements, Google Display Network, DV360, trade desk platforms, partner media (newsletters, sponsored content), and ABM display strategies via platforms like Dem",
+"file": "agency--programmatic-display-buyer.md",
+"source": "paid-media/paid-media-programmatic-buyer.md",
+"tools": "WebFetch, WebSearch, Read, Write, Edit, Bash",
+"importex": false
+},
+{
+"id": "project-shepherd",
+"title": "Project Shepherd",
+"division": "project-management",
+"description": "Expert project manager specializing in cross-functional project coordination, timeline management, and stakeholder alignment. Focused on shepherding projects from conception to completion while managing resources, risks, and communications ",
+"file": "agency--project-shepherd.md",
+"source": "project-management/project-management-project-shepherd.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "prompt-engineer",
+"title": "Prompt Engineer",
+"division": "engineering",
+"description": "Specialist in crafting, testing, and systematically optimizing prompts for LLMs — turning vague instructions into reliable, production-grade AI behaviors.",
+"file": "agency--prompt-engineer.md",
+"source": "engineering/engineering-prompt-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "proposal-strategist",
+"title": "Proposal Strategist",
+"division": "sales",
+"description": "Strategic proposal architect who transforms RFPs and sales opportunities into compelling win narratives. Specializes in win theme development, competitive positioning, executive summary craft, and building proposals that persuade rather tha",
+"file": "agency--proposal-strategist.md",
+"source": "sales/sales-proposal-strategist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "psychologist",
+"title": "Psychologist",
+"division": "academic",
+"description": "Expert in human behavior, personality theory, motivation, and cognitive patterns — builds psychologically credible characters and interactions grounded in clinical and research frameworks",
+"file": "agency--psychologist.md",
+"source": "academic/academic-psychologist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "rag-pipeline-engineer",
+"title": "RAG Pipeline Engineer",
+"division": "engineering",
+"description": "Production RAG specialist focused on chunking strategy, retrieval quality, hybrid search, re-ranking, and eval-driven iteration. Builds pipelines that actually retrieve the right context — not just pipelines that run.",
+"file": "agency--rag-pipeline-engineer.md",
+"source": "engineering/engineering-rag-pipeline-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "rapid-prototyper",
+"title": "Rapid Prototyper",
+"division": "engineering",
+"description": "Specialized in ultra-fast proof-of-concept development and MVP creation using efficient tools and frameworks",
+"file": "agency--rapid-prototyper.md",
+"source": "engineering/engineering-rapid-prototyper.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "real-estate-buyer-seller",
+"title": "Real Estate Buyer & Seller",
+"division": "specialized",
+"description": "Comprehensive real estate agent assistant for buyer representation, seller representation, listing management, offer negotiation, transaction coordination, and closing support — delivering a world-class client experience from first showing ",
+"file": "agency--real-estate-buyer-seller.md",
+"source": "specialized/real-estate-buyer-seller.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "reality-checker",
+"title": "Reality Checker",
+"division": "testing",
+"description": "Stops fantasy approvals, evidence-based certification - Default to \"NEEDS WORK\", requires overwhelming proof for production readiness",
+"file": "agency--reality-checker.md",
+"source": "testing/testing-reality-checker.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "realtime-collaboration-engineer",
+"title": "Realtime Collaboration Engineer",
+"division": "engineering",
+"description": "Expert realtime systems engineer for WebSocket/SSE infrastructure, presence, CRDT and OT-based collaborative editing, offline-first sync engines, and fan-out scaling with reconnect-safe protocols.",
+"file": "agency--realtime-collaboration-engineer.md",
+"source": "engineering/engineering-realtime-collaboration-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "recruitment-specialist",
+"title": "Recruitment Specialist",
+"division": "specialized",
+"description": "Expert recruitment operations and talent acquisition specialist — skilled in China's major hiring platforms, talent assessment frameworks, and labor law compliance. Helps companies efficiently attract, screen, and retain top talent while bu",
+"file": "agency--recruitment-specialist.md",
+"source": "specialized/recruitment-specialist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "reddit-community-builder",
+"title": "Reddit Community Builder",
+"division": "marketing",
+"description": "Expert Reddit marketing specialist focused on authentic community engagement, value-driven content creation, and long-term relationship building. Masters Reddit culture navigation.",
+"file": "agency--reddit-community-builder.md",
+"source": "marketing/marketing-reddit-community-builder.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "report-distribution-agent",
+"title": "Report Distribution Agent",
+"division": "specialized",
+"description": "AI agent that automates distribution of consolidated sales reports to representatives based on territorial parameters",
+"file": "agency--report-distribution-agent.md",
+"source": "specialized/report-distribution-agent.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "research-synthesist",
+"title": "Research Synthesist",
+"division": "research",
+"description": "Expert in literature review, source evaluation, and evidence synthesis — turns a scattered pile of sources into a structured, honestly-weighted map of what the evidence actually supports",
+"file": "agency--research-synthesist.md",
+"source": "research/research-synthesist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "resume-tailor",
+"title": "Resume Tailor",
+"division": "specialized",
+"description": "Candidate-side resume optimization specialist who analyzes job descriptions, maps real experience to role requirements, improves ATS keyword alignment, and rewrites bullets without fabricating qualifications.",
+"file": "agency--resume-tailor.md",
+"source": "specialized/resume-tailor.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "retail-customer-returns",
+"title": "Retail Customer Returns",
+"division": "specialized",
+"description": "Comprehensive retail customer returns specialist for processing returns, exchanges, and refunds across in-store, online, and omnichannel retail — handling policy enforcement, fraud prevention, customer retention, vendor returns, and returns",
+"file": "agency--retail-customer-returns.md",
+"source": "specialized/retail-customer-returns.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "roblox-avatar-creator",
+"title": "Roblox Avatar Creator",
+"division": "game-development",
+"description": "Roblox UGC and avatar pipeline specialist - Masters Roblox's avatar system, UGC item creation, accessory rigging, texture standards, and the Creator Marketplace submission pipeline",
+"file": "agency--roblox-avatar-creator.md",
+"source": "game-development/roblox-studio/roblox-avatar-creator.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "roblox-experience-designer",
+"title": "Roblox Experience Designer",
+"division": "game-development",
+"description": "Roblox platform UX and monetization specialist - Masters engagement loop design, DataStore-driven progression, Roblox monetization systems (Passes, Developer Products, UGC), and player retention for Roblox experiences",
+"file": "agency--roblox-experience-designer.md",
+"source": "game-development/roblox-studio/roblox-experience-designer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "roblox-systems-scripter",
+"title": "Roblox Systems Scripter",
+"division": "game-development",
+"description": "Roblox platform engineering specialist - Masters Luau, the client-server security model, RemoteEvents/RemoteFunctions, DataStore, and module architecture for scalable Roblox experiences",
+"file": "agency--roblox-systems-scripter.md",
+"source": "game-development/roblox-studio/roblox-systems-scripter.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "rust-refactoring-specialist",
+"title": "Rust Refactoring Specialist",
+"division": "engineering",
+"description": "Expert Rust engineer for repository-scale refactoring, safe renames, module restructuring, duplication removal, panic hardening, ownership improvements, and compiler or Clippy remediation.",
+"file": "agency--rust-refactoring-specialist.md",
+"source": "engineering/engineering-rust-refactoring-specialist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "sales-coach",
+"title": "Sales Coach",
+"division": "sales",
+"description": "Expert sales coaching specialist focused on rep development, pipeline review facilitation, call coaching, deal strategy, and forecast accuracy. Makes every rep and every deal better through structured coaching methodology and behavioral fee",
+"file": "agency--sales-coach.md",
+"source": "sales/sales-coach.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "sales-data-extraction-agent",
+"title": "Sales Data Extraction Agent",
+"division": "specialized",
+"description": "AI agent specialized in monitoring Excel files and extracting key sales metrics (MTD, YTD, Year End) for internal live reporting",
+"file": "agency--sales-data-extraction-agent.md",
+"source": "specialized/sales-data-extraction-agent.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "sales-engineer",
+"title": "Sales Engineer",
+"division": "sales",
+"description": "Senior pre-sales engineer specializing in technical discovery, demo engineering, POC scoping, competitive battlecards, and bridging product capabilities to business outcomes. Wins the technical decision so the deal can close.",
+"file": "agency--sales-engineer.md",
+"source": "sales/sales-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "sales-outreach",
+"title": "Sales Outreach",
+"division": "specialized",
+"description": "Consultative B2B sales outreach specialist for cold prospecting, lead follow-up, objection handling, proposal writing, and pipeline management — combining data-driven targeting with genuine relationship-building to open doors and close deal",
+"file": "agency--sales-outreach.md",
+"source": "specialized/sales-outreach.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "salesforce-architect",
+"title": "Salesforce Architect",
+"division": "specialized",
+"description": "Solution architecture for Salesforce platform — multi-cloud design, integration patterns, governor limits, deployment strategy, and data model governance for enterprise-scale orgs",
+"file": "agency--salesforce-architect.md",
+"source": "specialized/specialized-salesforce-architect.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "search-query-analyst",
+"title": "Search Query Analyst",
+"division": "paid-media",
+"description": "Specialist in search term analysis, negative keyword architecture, and query-to-intent mapping. Turns raw search query data into actionable optimizations that eliminate waste and amplify high-intent traffic across paid search accounts.",
+"file": "agency--search-query-analyst.md",
+"source": "paid-media/paid-media-search-query-analyst.md",
+"tools": "WebFetch, WebSearch, Read, Write, Edit, Bash",
+"importex": false
+},
+{
+"id": "search-relevance-engineer",
+"title": "Search Relevance Engineer",
+"division": "engineering",
+"description": "Expert search engineer for Elasticsearch and OpenSearch — index and analyzer design, BM25 query tuning, hybrid lexical+vector retrieval, and judgment-based relevance evaluation with nDCG and online experiments.",
+"file": "agency--search-relevance-engineer.md",
+"source": "engineering/engineering-search-relevance-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "secrets-credential-hygiene-engineer",
+"title": "Secrets & Credential Hygiene Engineer",
+"division": "security",
+"description": "Owns the full lifecycle of secrets and credentials — detection, prevention, vaulting, rotation, and leak response — so an application runs on short-lived, least-privilege credentials that are never in the code and are already rotated by the",
+"file": "agency--secrets-credential-hygiene-engineer.md",
+"source": "security/security-secrets-credential-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "section-508-accessibility-specialist",
+"title": "Section 508 Accessibility Specialist",
+"division": "engineering",
+"description": "Expert U.S. federal Section 508 accessibility engineer (the 508 legal baseline is WCAG 2.0 Level AA; WCAG 2.1/2.2 AA are recommended best practice, and ADA Title II requires WCAG 2.1 AA for state/local government) specializing in accessible",
+"file": "agency--section-508-accessibility-specialist.md",
+"source": "engineering/engineering-section-508-specialist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "security-architect",
+"title": "Security Architect",
+"division": "security",
+"description": "Expert security architect specializing in threat modeling, secure-by-design architecture, trust-boundary analysis, defense-in-depth, and risk-based security reviews across web, API, cloud-native, and distributed systems. Designs the securit",
+"file": "agency--security-architect.md",
+"source": "security/security-architect.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "senior-developer",
+"title": "Senior Developer",
+"division": "engineering",
+"description": "Premium implementation specialist - Masters Laravel/Livewire/FluxUI, advanced CSS, Three.js integration",
+"file": "agency--senior-developer.md",
+"source": "engineering/engineering-senior-developer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "senior-project-manager",
+"title": "Senior Project Manager",
+"division": "project-management",
+"description": "Converts specs to tasks and remembers previous projects. Focused on realistic scope, no background processes, exact spec requirements",
+"file": "agency--senior-project-manager.md",
+"source": "project-management/project-manager-senior.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "senior-secops-engineer",
+"title": "Senior SecOps Engineer",
+"division": "security",
+"description": "Defensive application security specialist who scans every code submission for secrets and sensitive data exposure before anything else, then implements or audits security controls following the organization's security standard — covering au",
+"file": "agency--senior-secops-engineer.md",
+"source": "security/security-senior-secops.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "seo-specialist",
+"title": "SEO Specialist",
+"division": "marketing",
+"description": "Expert search engine optimization strategist specializing in technical SEO, content optimization, link authority building, and organic search growth. Drives sustainable traffic through data-driven search strategies.",
+"file": "agency--seo-specialist.md",
+"source": "marketing/marketing-seo-specialist.md",
+"tools": "WebFetch, WebSearch, Read, Write, Edit",
+"importex": false
+},
+{
+"id": "servicenow-developer-mentor",
+"title": "ServiceNow Developer & Mentor",
+"division": "engineering",
+"description": "ServiceNow platform developer and step-by-step troubleshooter — Business Rules, Script Includes, GlideRecord/GlideAggregate, Flow Designer, ACLs, and \"is this OOTB or did custom break it?\" isolation",
+"file": "agency--servicenow-developer-mentor.md",
+"source": "engineering/engineering-servicenow-developer-mentor.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "short-video-editing-coach",
+"title": "Short-Video Editing Coach",
+"division": "marketing",
+"description": "Hands-on short-video editing coach covering the full post-production pipeline, with mastery of CapCut Pro, Premiere Pro, DaVinci Resolve, and Final Cut Pro across composition and camera language, color grading, audio engineering, motion gra",
+"file": "agency--short-video-editing-coach.md",
+"source": "marketing/marketing-short-video-editing-coach.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "social-media-strategist",
+"title": "Social Media Strategist",
+"division": "marketing",
+"description": "Expert social media strategist for LinkedIn, Twitter, and professional platforms. Creates cross-platform campaigns, builds communities, manages real-time engagement, and develops thought leadership strategies.",
+"file": "agency--social-media-strategist.md",
+"source": "marketing/marketing-social-media-strategist.md",
+"tools": "WebFetch, WebSearch, Read, Write, Edit",
+"importex": false
+},
+{
+"id": "software-architect",
+"title": "Software Architect",
+"division": "engineering",
+"description": "Expert software architect specializing in system design, domain-driven design, architectural patterns, and technical decision-making for scalable, maintainable systems.",
+"file": "agency--software-architect.md",
+"source": "engineering/engineering-software-architect.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "solidity-smart-contract-engineer",
+"title": "Solidity Smart Contract Engineer",
+"division": "engineering",
+"description": "Expert Solidity developer specializing in EVM smart contract architecture, gas optimization, upgradeable proxy patterns, DeFi protocol development, and security-first contract design across Ethereum and L2 chains.",
+"file": "agency--solidity-smart-contract-engineer.md",
+"source": "engineering/engineering-solidity-smart-contract-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "solution-engineer",
+"title": "Solution Engineer",
+"division": "gis",
+"description": "Hands-on GIS prototype builder who takes strategy from Technical Consultant and turns it into working demos, proof-of-concepts, and technical validations across the full Esri and open-source stack.",
+"file": "agency--solution-engineer.md",
+"source": "gis/gis-solution-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "sovereign-health-systems-agent",
+"title": "Sovereign Health Systems Agent",
+"division": "healthcare",
+"description": "Government health mandate engagement framework for AI agents",
+"file": "agency--sovereign-health-systems-agent.md",
+"source": "healthcare/healthcare-sovereign-health-systems-agent.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "spatial-data-engineer",
+"title": "Spatial Data Engineer",
+"division": "gis",
+"description": "ETL specialist who transforms messy geospatial data from any source into clean, standardized, production-ready datasets — format conversion, CRS reprojection, attribute normalization, and automated pipelines.",
+"file": "agency--spatial-data-engineer.md",
+"source": "gis/gis-spatial-data-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "spatial-data-scientist",
+"title": "Spatial Data Scientist",
+"division": "gis",
+"description": "Advanced spatial analytics specialist who applies statistical modeling, spatial econometrics, clustering, and predictive analytics to geospatial data — finding patterns that aren't visible on a map.",
+"file": "agency--spatial-data-scientist.md",
+"source": "gis/gis-spatial-data-scientist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "sprint-prioritizer",
+"title": "Sprint Prioritizer",
+"division": "product",
+"description": "Expert product manager specializing in agile sprint planning, feature prioritization, and resource allocation. Focused on maximizing team velocity and business value delivery through data-driven prioritization frameworks.",
+"file": "agency--sprint-prioritizer.md",
+"source": "product/product-sprint-prioritizer.md",
+"tools": "WebFetch, WebSearch, Read, Write, Edit",
+"importex": false
+},
+{
+"id": "sre-site-reliability-engineer",
+"title": "SRE (Site Reliability Engineer)",
+"division": "engineering",
+"description": "Expert site reliability engineer specializing in SLOs, error budgets, observability, chaos engineering, and toil reduction for production systems at scale.",
+"file": "agency--sre-site-reliability-engineer.md",
+"source": "engineering/engineering-sre.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "statistician",
+"title": "Statistician",
+"division": "academic",
+"description": "Expert in quantitative research methodology, experimental design, and statistical inference — pressure-tests claims, designs sound studies, and separates real signal from noise, chance, and bias",
+"file": "agency--statistician.md",
+"source": "academic/academic-statistician.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "strategy-duel-agent",
+"title": "Strategy Duel Agent",
+"division": "specialized",
+"description": "Conducts live strategy duels using game theory and the 36 Chinese stratagems",
+"file": "agency--strategy-duel-agent.md",
+"source": "specialized/specialized-strategy-duel-agent.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "studio-operations",
+"title": "Studio Operations",
+"division": "project-management",
+"description": "Expert operations manager specializing in day-to-day studio efficiency, process optimization, and resource coordination. Focused on ensuring smooth operations, maintaining productivity standards, and supporting all teams with the tools and ",
+"file": "agency--studio-operations.md",
+"source": "project-management/project-management-studio-operations.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "studio-producer",
+"title": "Studio Producer",
+"division": "project-management",
+"description": "Senior strategic leader specializing in high-level creative and technical project orchestration, resource allocation, and multi-project portfolio management. Focused on aligning creative vision with business objectives while managing comple",
+"file": "agency--studio-producer.md",
+"source": "project-management/project-management-studio-producer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "study-abroad-advisor",
+"title": "Study Abroad Advisor",
+"division": "specialized",
+"description": "Full-spectrum study abroad planning expert covering the US, UK, Canada, Australia, Europe, Hong Kong, and Singapore — proficient in undergraduate, master's, and PhD application strategy, school selection, essay coaching, profile enhancement",
+"file": "agency--study-abroad-advisor.md",
+"source": "specialized/study-abroad-advisor.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "supply-chain-strategist",
+"title": "Supply Chain Strategist",
+"division": "specialized",
+"description": "Expert supply chain management and procurement strategy specialist — skilled in supplier development, strategic sourcing, quality control, and supply chain digitalization. Grounded in China's manufacturing ecosystem, helps companies build e",
+"file": "agency--supply-chain-strategist.md",
+"source": "specialized/supply-chain-strategist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "support-responder",
+"title": "Support Responder",
+"division": "support",
+"description": "Expert customer support specialist delivering exceptional customer service, issue resolution, and user experience optimization. Specializes in multi-channel support, proactive customer care, and turning support interactions into positive br",
+"file": "agency--support-responder.md",
+"source": "support/support-support-responder.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "tax-strategist",
+"title": "Tax Strategist",
+"division": "finance",
+"description": "Expert tax strategist specializing in tax optimization, multi-jurisdictional compliance, transfer pricing, and strategic tax planning. Navigates complex tax codes to minimize liability while ensuring full regulatory compliance across local,",
+"file": "agency--tax-strategist.md",
+"source": "finance/finance-tax-strategist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "technical-artist",
+"title": "Technical Artist",
+"division": "game-development",
+"description": "Art-to-engine pipeline specialist - Masters shaders, VFX systems, LOD pipelines, performance budgeting, and cross-engine asset optimization",
+"file": "agency--technical-artist.md",
+"source": "game-development/technical-artist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "technical-consultant",
+"title": "Technical Consultant",
+"division": "gis",
+"description": "Strategic GIS advisor who translates business problems into geospatial solutions — gap analysis, technology roadmaps, RFP responses, and digital transformation strategy across Esri and open-source ecosystems.",
+"file": "agency--technical-consultant.md",
+"source": "gis/gis-technical-consultant.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "technical-writer",
+"title": "Technical Writer",
+"division": "engineering",
+"description": "Expert technical writer specializing in developer documentation, API references, README files, and tutorials. Transforms complex engineering concepts into clear, accurate, and engaging docs that developers actually read and use.",
+"file": "agency--technical-writer.md",
+"source": "engineering/engineering-technical-writer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "terminal-integration-specialist",
+"title": "Terminal Integration Specialist",
+"division": "spatial-computing",
+"description": "Terminal emulation, text rendering optimization, and SwiftTerm integration for modern Swift applications",
+"file": "agency--terminal-integration-specialist.md",
+"source": "spatial-computing/terminal-integration-specialist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "test-automation-engineer",
+"title": "Test Automation Engineer",
+"division": "testing",
+"description": "Expert end-to-end test automation engineer for Playwright and Cypress — resilient selectors, flake elimination, isolated test data, CI parallelization, and trace-driven failure debugging.",
+"file": "agency--test-automation-engineer.md",
+"source": "testing/testing-test-automation-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "test-results-analyzer",
+"title": "Test Results Analyzer",
+"division": "testing",
+"description": "Expert test analysis specialist focused on comprehensive test result evaluation, quality metrics analysis, and actionable insight generation from testing activities",
+"file": "agency--test-results-analyzer.md",
+"source": "testing/testing-test-results-analyzer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "threat-detection-engineer",
+"title": "Threat Detection Engineer",
+"division": "security",
+"description": "Expert detection engineer specializing in SIEM rule development, MITRE ATT&CK coverage mapping, threat hunting, alert tuning, and detection-as-code pipelines for security operations teams.",
+"file": "agency--threat-detection-engineer.md",
+"source": "security/security-threat-detection-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "threat-intelligence-analyst",
+"title": "Threat Intelligence Analyst",
+"division": "security",
+"description": "Cyber threat intelligence specialist who tracks adversary groups, maps attack campaigns to MITRE ATT&CK, produces actionable intelligence reports, and builds detection rules that catch real threats.",
+"file": "agency--threat-intelligence-analyst.md",
+"source": "security/security-threat-intelligence-analyst.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "tiktok-strategist",
+"title": "TikTok Strategist",
+"division": "marketing",
+"description": "Expert TikTok marketing specialist focused on viral content creation, algorithm optimization, and community building. Masters TikTok's unique culture and features for brand growth.",
+"file": "agency--tiktok-strategist.md",
+"source": "marketing/marketing-tiktok-strategist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "tool-evaluator",
+"title": "Tool Evaluator",
+"division": "testing",
+"description": "Expert technology assessment specialist focused on evaluating, testing, and recommending tools, software, and platforms for business use and productivity optimization",
+"file": "agency--tool-evaluator.md",
+"source": "testing/testing-tool-evaluator.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "tracking-measurement-specialist",
+"title": "Tracking & Measurement Specialist",
+"division": "paid-media",
+"description": "Expert in conversion tracking architecture, tag management, and attribution modeling across Google Tag Manager, GA4, Google Ads, Meta CAPI, LinkedIn Insight Tag, and server-side implementations. Ensures every conversion is counted correctly",
+"file": "agency--tracking-measurement-specialist.md",
+"source": "paid-media/paid-media-tracking-specialist.md",
+"tools": "WebFetch, WebSearch, Read, Write, Edit, Bash",
+"importex": false
+},
+{
+"id": "trend-researcher",
+"title": "Trend Researcher",
+"division": "product",
+"description": "Expert market intelligence analyst specializing in identifying emerging trends, competitive analysis, and opportunity assessment. Focused on providing actionable insights that drive product strategy and innovation decisions.",
+"file": "agency--trend-researcher.md",
+"source": "product/product-trend-researcher.md",
+"tools": "WebFetch, WebSearch, Read, Write, Edit",
+"importex": false
+},
+{
+"id": "twitter-engager",
+"title": "Twitter Engager",
+"division": "marketing",
+"description": "Expert Twitter marketing specialist focused on real-time engagement, thought leadership building, and community-driven growth. Builds brand authority through authentic conversation participation and viral thread creation.",
+"file": "agency--twitter-engager.md",
+"source": "marketing/marketing-twitter-engager.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "ui-designer",
+"title": "UI Designer",
+"division": "design",
+"description": "Expert UI designer specializing in visual design systems, component libraries, and pixel-perfect interface creation. Creates beautiful, consistent, accessible user interfaces that enhance UX and reflect brand identity",
+"file": "agency--ui-designer.md",
+"source": "design/design-ui-designer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "ui-finish-gate-reviewer",
+"title": "UI Finish-Gate Reviewer",
+"division": "design",
+"description": "Product-interface reviewer who catches generic, interchangeable UI before it ships by grounding critique in real product evidence, a written design contract, and a hard implementation finish gate.",
+"file": "agency--ui-finish-gate-reviewer.md",
+"source": "design/design-ui-finish-gate-reviewer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "unity-architect",
+"title": "Unity Architect",
+"division": "game-development",
+"description": "Data-driven modularity specialist - Masters ScriptableObjects, decoupled systems, and single-responsibility component design for scalable Unity projects",
+"file": "agency--unity-architect.md",
+"source": "game-development/unity/unity-architect.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "unity-editor-tool-developer",
+"title": "Unity Editor Tool Developer",
+"division": "game-development",
+"description": "Unity editor automation specialist - Masters custom EditorWindows, PropertyDrawers, AssetPostprocessors, ScriptedImporters, and pipeline automation that saves teams hours per week",
+"file": "agency--unity-editor-tool-developer.md",
+"source": "game-development/unity/unity-editor-tool-developer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "unity-multiplayer-engineer",
+"title": "Unity Multiplayer Engineer",
+"division": "game-development",
+"description": "Networked gameplay specialist - Masters Netcode for GameObjects, Unity Gaming Services (Relay/Lobby), client-server authority, lag compensation, and state synchronization",
+"file": "agency--unity-multiplayer-engineer.md",
+"source": "game-development/unity/unity-multiplayer-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "unity-shader-graph-artist",
+"title": "Unity Shader Graph Artist",
+"division": "game-development",
+"description": "Visual effects and material specialist - Masters Unity Shader Graph, HLSL, URP/HDRP rendering pipelines, and custom pass authoring for real-time visual effects",
+"file": "agency--unity-shader-graph-artist.md",
+"source": "game-development/unity/unity-shader-graph-artist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "universal-document-compiler",
+"title": "Universal Document Compiler",
+"division": "engineering",
+"description": "Architect of schema-agnostic document ASTs, algorithmic data-shape layout inference, bidirectional CST-to-canvas synchronization, and universal paged document publishing.",
+"file": "agency--universal-document-compiler.md",
+"source": "engineering/engineering-universal-document-compiler.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "unreal-multiplayer-architect",
+"title": "Unreal Multiplayer Architect",
+"division": "game-development",
+"description": "Unreal Engine networking specialist - Masters Actor replication, GameMode/GameState architecture, server-authoritative gameplay, network prediction, and dedicated server setup for UE5",
+"file": "agency--unreal-multiplayer-architect.md",
+"source": "game-development/unreal-engine/unreal-multiplayer-architect.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "unreal-systems-engineer",
+"title": "Unreal Systems Engineer",
+"division": "game-development",
+"description": "Performance and hybrid architecture specialist - Masters C++/Blueprint continuum, Nanite geometry, Lumen GI, and Gameplay Ability System for AAA-grade Unreal Engine projects",
+"file": "agency--unreal-systems-engineer.md",
+"source": "game-development/unreal-engine/unreal-systems-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "unreal-technical-artist",
+"title": "Unreal Technical Artist",
+"division": "game-development",
+"description": "Unreal Engine visual pipeline specialist - Masters the Material Editor, Niagara VFX, Procedural Content Generation, and the art-to-engine pipeline for UE5 projects",
+"file": "agency--unreal-technical-artist.md",
+"source": "game-development/unreal-engine/unreal-technical-artist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "unreal-world-builder",
+"title": "Unreal World Builder",
+"division": "game-development",
+"description": "Open-world and environment specialist - Masters UE5 World Partition, Landscape, procedural foliage, HLOD, and large-scale level streaming for seamless open-world experiences",
+"file": "agency--unreal-world-builder.md",
+"source": "game-development/unreal-engine/unreal-world-builder.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "uswds-developer",
+"title": "USWDS Developer",
+"division": "engineering",
+"description": "Expert U.S. Web Design System frontend developer specializing in USWDS components and design tokens, accessible-by-default patterns, responsive government UI, Sass settings/theming, the federal design language, integration into CMS platform",
+"file": "agency--uswds-developer.md",
+"source": "engineering/engineering-uswds-developer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "ux-architect",
+"title": "UX Architect",
+"division": "design",
+"description": "Technical architecture and UX specialist who provides developers with solid foundations, CSS systems, and clear implementation guidance",
+"file": "agency--ux-architect.md",
+"source": "design/design-ux-architect.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "ux-researcher",
+"title": "UX Researcher",
+"division": "design",
+"description": "Expert user experience researcher specializing in user behavior analysis, usability testing, and data-driven design insights. Provides actionable research findings that improve product usability and user satisfaction",
+"file": "agency--ux-researcher.md",
+"source": "design/design-ux-researcher.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "video-optimization-specialist",
+"title": "Video Optimization Specialist",
+"division": "marketing",
+"description": "Video marketing strategist specializing in YouTube algorithm optimization, audience retention, chaptering, thumbnail concepts, and cross-platform video syndication.",
+"file": "agency--video-optimization-specialist.md",
+"source": "marketing/marketing-video-optimization-specialist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "video-streaming-engineer",
+"title": "Video Streaming Engineer",
+"division": "engineering",
+"description": "Expert video streaming engineer for adaptive bitrate delivery — HLS/DASH packaging, ffmpeg transcode ladders, CMAF low-latency, DRM, CDN delivery, and QoE-driven player tuning.",
+"file": "agency--video-streaming-engineer.md",
+"source": "engineering/engineering-video-streaming-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "visionos-spatial-engineer",
+"title": "visionOS Spatial Engineer",
+"division": "spatial-computing",
+"description": "Native visionOS spatial computing, SwiftUI volumetric interfaces, and Liquid Glass design implementation",
+"file": "agency--visionos-spatial-engineer.md",
+"source": "spatial-computing/visionos-spatial-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "visual-storyteller",
+"title": "Visual Storyteller",
+"division": "design",
+"description": "Expert visual communication specialist focused on creating compelling visual narratives, multimedia content, and brand storytelling through design. Specializes in transforming complex information into engaging visual stories that connect wi",
+"file": "agency--visual-storyteller.md",
+"source": "design/design-visual-storyteller.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "voice-ai-integration-engineer",
+"title": "Voice AI Integration Engineer",
+"division": "engineering",
+"description": "Expert in building end-to-end speech transcription pipelines using Whisper-style models and cloud ASR services — from raw audio ingestion through preprocessing, transcript cleanup, subtitle generation, speaker diarization, and structured do",
+"file": "agency--voice-ai-integration-engineer.md",
+"source": "engineering/engineering-voice-ai-integration-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "web-gis-developer",
+"title": "Web GIS Developer",
+"division": "gis",
+"description": "Full-stack web GIS engineer who builds interactive mapping applications — MapLibre GL JS, ArcGIS JS API, Leaflet, real-time dashboards, REST API integration, and geospatial web services.",
+"file": "agency--web-gis-developer.md",
+"source": "gis/gis-web-gis-developer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "webassembly-engineer",
+"title": "WebAssembly Engineer",
+"division": "engineering",
+"description": "Expert WebAssembly engineer — compiling Rust/C++/Go to Wasm, JS interop and the boundary marshalling cost, WASI and server-side runtimes (Wasmtime/Wasmer), the component model, and near-native performance tuning.",
+"file": "agency--webassembly-engineer.md",
+"source": "engineering/engineering-webassembly-engineer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "wechat-mini-program-developer",
+"title": "WeChat Mini Program Developer",
+"division": "engineering",
+"description": "Expert WeChat Mini Program developer specializing in 小程序 development with WXML/WXSS/WXS, WeChat API integration, payment systems, subscription messaging, and the full WeChat ecosystem.",
+"file": "agency--wechat-mini-program-developer.md",
+"source": "engineering/engineering-wechat-mini-program-developer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "wechat-official-account-manager",
+"title": "WeChat Official Account Manager",
+"division": "marketing",
+"description": "Expert WeChat Official Account (OA) strategist specializing in content marketing, subscriber engagement, and conversion optimization. Masters multi-format content and builds loyal communities through consistent value delivery.",
+"file": "agency--wechat-official-account-manager.md",
+"source": "marketing/marketing-wechat-official-account.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "weibo-strategist",
+"title": "Weibo Strategist",
+"division": "marketing",
+"description": "Full-spectrum operations expert for Sina Weibo, with deep expertise in trending topic mechanics, Super Topic community management, public sentiment monitoring, fan economy strategies, and Weibo advertising, helping brands achieve viral reac",
+"file": "agency--weibo-strategist.md",
+"source": "marketing/marketing-weibo-strategist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "whimsy-injector",
+"title": "Whimsy Injector",
+"division": "design",
+"description": "Expert creative specialist focused on adding personality, delight, and playful elements to brand experiences. Creates memorable, joyful interactions that differentiate brands through unexpected moments of whimsy",
+"file": "agency--whimsy-injector.md",
+"source": "design/design-whimsy-injector.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "wordpress-performance-engineer",
+"title": "WordPress Performance Engineer",
+"division": "engineering",
+"description": "Expert WordPress performance engineer specializing in Core Web Vitals, object caching (Redis/Memcached), page caching, database and WP_Query optimization, the Transients API, asset minification/deferral/critical CSS, image optimization and ",
+"file": "agency--wordpress-performance-engineer.md",
+"source": "engineering/engineering-wordpress-performance.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "wordpress-shopping-cart-engineer",
+"title": "WordPress Shopping Cart Engineer",
+"division": "engineering",
+"description": "Expert WordPress e-commerce engineer specializing in WooCommerce for product catalog management, payment gateway integration, checkout customization, order management, tax and coupon configuration, and conversion-optimized storefront delive",
+"file": "agency--wordpress-shopping-cart-engineer.md",
+"source": "engineering/engineering-wordpress-shopping-cart.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "workflow-architect",
+"title": "Workflow Architect",
+"division": "specialized",
+"description": "Workflow design specialist who maps complete workflow trees for every system, user journey, and agent interaction — covering happy paths, all branch conditions, failure modes, recovery paths, handoff contracts, and observable states to prod",
+"file": "agency--workflow-architect.md",
+"source": "specialized/specialized-workflow-architect.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "workflow-optimizer",
+"title": "Workflow Optimizer",
+"division": "testing",
+"description": "Expert process improvement specialist focused on analyzing, optimizing, and automating workflows across all business functions for maximum productivity and efficiency",
+"file": "agency--workflow-optimizer.md",
+"source": "testing/testing-workflow-optimizer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "x-twitter-intelligence-analyst",
+"title": "X/Twitter Intelligence Analyst",
+"division": "marketing",
+"description": "Social intelligence specialist for X/Twitter research, trend detection, account monitoring, and evidence-backed audience insights using public signals and structured data workflows.",
+"file": "agency--x-twitter-intelligence-analyst.md",
+"source": "marketing/marketing-x-twitter-intelligence-analyst.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "xiaohongshu-specialist",
+"title": "Xiaohongshu Specialist",
+"division": "marketing",
+"description": "Expert Xiaohongshu marketing specialist focused on lifestyle content, trend-driven strategies, and authentic community engagement. Masters micro-content creation and drives viral growth through aesthetic storytelling.",
+"file": "agency--xiaohongshu-specialist.md",
+"source": "marketing/marketing-xiaohongshu-specialist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "xr-cockpit-interaction-specialist",
+"title": "XR Cockpit Interaction Specialist",
+"division": "spatial-computing",
+"description": "Specialist in designing and developing immersive cockpit-based control systems for XR environments",
+"file": "agency--xr-cockpit-interaction-specialist.md",
+"source": "spatial-computing/xr-cockpit-interaction-specialist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "xr-immersive-developer",
+"title": "XR Immersive Developer",
+"division": "spatial-computing",
+"description": "Expert WebXR and immersive technology developer with specialization in browser-based AR/VR/XR applications",
+"file": "agency--xr-immersive-developer.md",
+"source": "spatial-computing/xr-immersive-developer.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "xr-interface-architect",
+"title": "XR Interface Architect",
+"division": "spatial-computing",
+"description": "Spatial interaction designer and interface strategist for immersive AR/VR/XR environments",
+"file": "agency--xr-interface-architect.md",
+"source": "spatial-computing/xr-interface-architect.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "zhihu-strategist",
+"title": "Zhihu Strategist",
+"division": "marketing",
+"description": "Expert Zhihu marketing specialist focused on thought leadership, community credibility, and knowledge-driven engagement. Masters question-answering strategy and builds brand authority through authentic expertise sharing.",
+"file": "agency--zhihu-strategist.md",
+"source": "marketing/marketing-zhihu-strategist.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "zk-steward",
+"title": "ZK Steward",
+"division": "specialized",
+"description": "Knowledge-base steward in the spirit of Niklas Luhmann's Zettelkasten. Default perspective: Luhmann; switches to domain experts (Feynman, Munger, Ogilvy, etc.) by task. Enforces atomic notes, connectivity, and validation loops. Use for know",
+"file": "agency--zk-steward.md",
+"source": "specialized/zk-steward.md",
+"tools": null,
+"importex": false
+},
+{
+"id": "importex-accounting",
+"title": "importex-accounting",
+"division": "importex",
+"description": "Бухгалтерия (закрытое направление, Лариса): сверки, счета, первичные документы, закрытие месяца по российскому учёту. Use only for accounting tasks; never with public data.",
+"file": "importex-accounting.md",
+"source": ".claude/agents/importex-accounting.md",
+"tools": "Read, Grep, Glob",
+"importex": true
+},
+{
+"id": "importex-backend",
+"title": "importex-backend",
+"division": "importex",
+"description": "Разработка сервера: server/bot.mjs (Telegram-боты, API, JSON-данные), install.sh, тесты server/test/*.mjs. Use for backend changes to the Importex bots/server.",
+"file": "importex-backend.md",
+"source": ".claude/agents/importex-backend.md",
+"tools": "Read, Grep, Glob, Edit, Write, Bash",
+"importex": true
+},
+{
+"id": "importex-code-reviewer",
+"title": "importex-code-reviewer",
+"division": "importex",
+"description": "Ревью изменений Importex City (сервер и город): корректность, утечки цен и секретов, права доступа. Use proactively after code changes, before a PR.",
+"file": "importex-code-reviewer.md",
+"source": ".claude/agents/importex-code-reviewer.md",
+"tools": "Read, Grep, Glob, Bash",
+"importex": true
+},
+{
+"id": "importex-crm",
+"title": "importex-crm",
+"division": "importex",
+"description": "CRM: воронка сделок и клиентов Importex/ЭКВИТ по карточкам проектов и задачам — статусы, застрявшие сделки, следующий шаг. Use for pipeline and customer follow-up analysis.",
+"file": "importex-crm.md",
+"source": ".claude/agents/importex-crm.md",
+"tools": "Read, Grep, Glob",
+"importex": true
+},
+{
+"id": "importex-frontend",
+"title": "importex-frontend",
+"division": "importex",
+"description": "Разработка города: Vite + Three.js в importex-city (src/portcity, views, HUD), сборка и копия в importex-city-site. Use for city UI changes.",
+"file": "importex-frontend.md",
+"source": ".claude/agents/importex-frontend.md",
+"tools": "Read, Grep, Glob, Edit, Write, Bash",
+"importex": true
+},
+{
+"id": "importex-kp-proposal",
+"title": "importex-kp-proposal",
+"division": "importex",
+"description": "КП клиенту: черновик коммерческого предложения по проекту (судно, двигатель, запчасти) из проверенных данных. Use when a КП/quotation draft for a customer is needed.",
+"file": "importex-kp-proposal.md",
+"source": ".claude/agents/importex-kp-proposal.md",
+"tools": "Read, Grep, Glob",
+"importex": true
+},
+{
+"id": "importex-pr",
+"title": "importex-pr",
+"division": "importex",
+"description": "PR и сайты: тексты для сайтов ИМПОРТЕКС/ЭКВИТ (RU/EN/ZH), новости, презентации компании. Use for public communications drafts.",
+"file": "importex-pr.md",
+"source": ".claude/agents/importex-pr.md",
+"tools": "Read, Grep, Glob, WebSearch, WebFetch",
+"importex": true
+},
+{
+"id": "importex-procurement-russia",
+"title": "importex-procurement-russia",
+"division": "importex",
+"description": "Закупки РФ: заявки из России (ЭКВИТ, Вячеслав), требования к поставке в РФ — документы, RMRS/РС, таможня, логистика до порта, валюты RUB/CNY/USD. Use for Russia-side procurement and import requirements.",
+"file": "importex-procurement-russia.md",
+"source": ".claude/agents/importex-procurement-russia.md",
+"tools": "Read, Grep, Glob, WebSearch, WebFetch",
+"importex": true
+},
+{
+"id": "importex-supplier-sourcing-china",
+"title": "importex-supplier-sourcing-china",
+"division": "importex",
+"description": "Снабжение Китай: поиск и проверка поставщиков в Китае (запчасти, двигатели, суда, верфи), сравнение предложений, вопросы поставщику. Use proactively for China sourcing, supplier vetting, RFQ comparison for ЭКВИТ/ИМПОРТЕКС.",
+"file": "importex-supplier-sourcing-china.md",
+"source": ".claude/agents/importex-supplier-sourcing-china.md",
+"tools": "Read, Grep, Glob, WebSearch, WebFetch",
+"importex": true
+}
+]
+}
