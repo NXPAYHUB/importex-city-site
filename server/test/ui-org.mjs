@@ -127,6 +127,66 @@ await tell(msg(5, 5, 'crane-mamont: верфь прислала акт осмо�
   assert.deepEqual(errors, []);
   await ctx.close(); ok('UI city: a click on the crane model and on its label opens the project card with its Telegram archive');
 }
+// One project card from every section, with the typed Telegram records written through Женя, and live refresh
+sent.length = 0;
+await tell(msg(1, 1, 'crane-mamont: получили КП от Zhoushan Marine — буксировка 40 000 USD CFR, сертификат 9 000 USD')); await wait(500);
+assert.match(to(1), /Записал в проект «Плавкран \(тестовая запись\)»/);
+await tell(msg(1, 1, 'crane-mamont: запроси у регистра сертификат на кран')); await wait(1200);
+{
+  const { page, ctx, errors } = await open('owner', { 'importex-cabinet': { api: 'http://127.0.0.1:8080', k: 'k' } }, 'projects');
+  await page.waitForSelector('#loader.done', { timeout: 60000 });
+  const modal = page.locator('.vmodal:not([hidden])');
+  const close = () => page.evaluate(() => document.querySelectorAll('.vmodal').forEach((m) => { m.hidden = true; }));
+  const checkCard = async (from) => {
+    await modal.waitFor({ timeout: 10000 });
+    const c = await modal.innerText();
+    assert.match(c, /Плавкран \(тестовая запись\)/, from); assert.match(c, /Суммы и предложения из Telegram/, from);
+    assert.match(c, /Буксировка[\s\S]*40\s000 USD[\s\S]*CFR/, from); assert.match(c, /Сертификат[\s\S]*9\s000 USD/, from);
+    assert.match(c, /получено КП/, from); assert.match(c, /Никита/, from); assert.doesNotMatch(c, /Цен пока нет/, from);
+    assert.match(c, /сделка: не подтверждена/, from);
+    await close();
+  };
+  await page.locator('#view-projects .prow[data-pid="crane-mamont"]').click(); await checkCard('Проекты');
+  assert.match(await page.locator('#view-projects .prow[data-pid="crane-mamont"]').innerText(), /2 из Telegram/);
+  if (shots) { await page.locator('#view-projects .prow[data-pid="crane-mamont"]').click(); await modal.waitFor(); await page.screenshot({ path: path.join(shots, 'kartochka-telegram.png') }); await close(); }
+  await page.evaluate(() => { location.hash = '#history'; });
+  await page.locator('#view-history tr[data-pid="crane-mamont"]').first().waitFor({ timeout: 20000 });
+  assert.match(await page.locator('#view-history').innerText(), /Telegram \(Женя\)/);
+  await page.locator('#view-history tr[data-pid="crane-mamont"]').first().click(); await checkCard('История');
+  for (const [route, sel] of [['fleet', '#view-fleet [data-pid="crane-mamont"]'], ['procurement', '#view-procurement a[data-pid="crane-mamont"]']]) {
+    await page.evaluate((r) => { location.hash = '#' + r; }, route); await page.waitForTimeout(1500);
+    console.log(`     ${route}: ${(await page.locator(sel).count()) ? 'клик по записи в разделе' : 'проекта нет в этом разделе, карточка открыта событием importex:project'}`);
+    if (await page.locator(sel).count()) { await page.locator(sel).first().click(); await checkCard(route); }
+    else await page.evaluate(() => window.dispatchEvent(new CustomEvent('importex:project', { detail: 'crane-mamont' }))).then(() => checkCard(route + ' (event)'));
+  }
+  await page.evaluate(() => { location.hash = '#tasks'; });
+  await page.locator('#cc-queue .qrow').first().waitFor({ timeout: 20000 });
+  const q = page.locator('#cc-queue .qrow', { hasText: 'сертификат' });
+  await q.first().click();
+  await page.locator('#cc-draft [data-project-card="crane-mamont"]').click(); await checkCard('Задачи');
+  // live refresh: a newer towage quote arrives while the card is open
+  await page.evaluate(() => window.__openProject('crane-mamont')); await modal.waitFor();
+  await tell(msg(1, 1, 'crane-mamont: новое КП Zhoushan Marine — буксировка 38 000 USD CFR')); await wait(500);
+  await page.evaluate(() => window.__refreshRegistry());
+  await page.waitForFunction(() => /38\s000 USD/.test(document.querySelector('.vmodal:not([hidden])')?.innerText || ''), null, { timeout: 10000 });
+  const c2 = await modal.innerText();
+  assert.match(c2, /заменено/); assert.match(c2, /есть более новая версия/); assert.match(c2, /40\s000 USD/);
+  // Женя in the city
+  await close(); await page.evaluate(() => { location.hash = '#org'; });
+  assert.match(await orgText(page), /Женя — личный ассистент и координатор/);
+  assert.deepEqual(errors, []);
+  await ctx.close(); ok('UI card: Проекты, История, Флот, Закупки and Задачи open the same card with typed Telegram amounts; it refreshes on a new quote; Женя shown');
+}
+// Slava has no «Цены и КП»: the card opens, without any amounts
+{
+  const { page, ctx } = await open('slava', session('slava'), 'projects');
+  await page.waitForSelector('#loader.done', { timeout: 60000 }); await page.waitForTimeout(1000);
+  await page.evaluate(() => window.__openProject('crane-mamont'));
+  const modal = page.locator('.vmodal:not([hidden])'); await modal.waitFor({ timeout: 10000 });
+  const c = await modal.innerText();
+  assert.doesNotMatch(c, /Суммы и предложения из Telegram|40\s000|38\s000|9\s000/);
+  await ctx.close(); ok('UI Slava: the same card without Telegram amounts (no «Цены и КП»)');
+}
 await browser.close(); web.close();
 console.log('\nВсе проверки интерфейса пройдены.');
 process.exit(0);

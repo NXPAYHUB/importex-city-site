@@ -39,7 +39,7 @@ const history = load('history.json', {});
 const log = load('log.json', []);
 // the agent team: department leads are the Telegram bots, specialists work under them
 const DEFAULT_ROSTER = [
-  { id: 'office', name: 'Алексей', role: 'руководитель офиса', dept: 'office', lead: true, tg: '@importex_office_bot', city: 'moscow', hq: 'importex', floor: 'Руководство' },
+  { id: 'office', name: 'Женя', role: 'личный ассистент Никиты и координатор', dept: 'office', lead: true, tg: '@importex_office_bot', city: 'moscow', hq: 'importex', floor: 'Руководство' },
   { id: 'marketing', name: 'Мария', role: 'маркетолог, сайты', dept: 'office', city: 'moscow', hq: 'importex', floor: 'Маркетинг и аналитика' },
   { id: 'analyst', name: 'Дмитрий', role: 'аналитик рынков', dept: 'office', city: 'moscow', hq: 'importex', floor: 'Маркетинг и аналитика' },
   { id: 'lawyer', name: 'Ольга', role: 'юрист, договоры', dept: 'office', city: 'moscow', hq: 'importex', floor: 'Руководство' },
@@ -105,6 +105,10 @@ const personByTg = (uid) => Object.entries(people).find(([, p]) => p.tg === uid)
 // manager receives its reports and digests (null = the owner). Only facts from the brief are filled in;
 // everything else stays null until the owner sets it with /setmanager and /setdir.
 const ROOT = 'nikita'; // the owner (/start in the office bot), sees every branch
+// names of personal assistants: Nikita's assistant is the office bot «Женя» (also the coordinator); others unnamed
+const ASSISTANT_NAMES = { nikita: 'Женя' };
+const asstName = (l) => people[l]?.assistant || ASSISTANT_NAMES[l] || null;
+const asstLabel = (l) => (asstName(l) ? `${asstName(l)} (ассистент ${people[l]?.name || l})` : `ассистент ${people[l]?.name || l}`);
 // facts confirmed by Nikita (12.12.2026): Vyacheslav is the Russian side of supply, takes requests from Russia and
 // hands them to Nikita; Emilia does suppliers and purchasing in China; Larisa is the accountant in Russia.
 // Vyacheslav and Emilia report to Nikita. Other heads of departments are not appointed.
@@ -170,6 +174,9 @@ const DEFAULT_ROLES = [
 ];
 for (const r of DEFAULT_ROLES) if (!roster.some((a) => a.id === r.id)) roster.push(r);
 for (const a of roster) a.direction ||= a.dept;
+// 12.12.2026 (Nikita): the office bot is «Женя», Nikita's personal assistant and the coordinator; reports go through it.
+// Renames only the old default «Алексей (руководитель офиса)»; a name the owner gave with /hire stays.
+{ const o = roster.find((a) => a.id === 'office'); if (o && o.name === 'Алексей' && o.role === 'руководитель офиса') { o.name = 'Женя'; o.role = 'личный ассистент Никиты и координатор'; } }
 save('agents.json', roster);
 const DIRS = () => org.directions;
 const dirManager = (dir) => DIRS()[dir]?.manager || ROOT;
@@ -422,12 +429,144 @@ function findProjects(text) {
   return out;
 }
 function addNote(n) {
-  const note = { id: `N-${Date.now().toString(36)}-${notes.length}`, source: 'telegram', ...n, text: String(n.text).slice(0, 8000), private: MONEY.test(n.text) ? 'prices' : null };
+  const note = { id: `N-${Date.now().toString(36)}-${notes.length}`, source: 'telegram', ...n, text: String(n.text).slice(0, 8000), private: MONEY.test(n.text) || n.data?.amounts?.length ? 'prices' : null };
   notes.push(note); save('project-notes.json', notes);
   return note;
 }
+// ---------- structured project data from free text (Женя, личка с офис-ботом) ----------
+// Rules, not a model: only what is written in the message is taken. A price is kept with its currency and with what it
+// is for (object / towage / certificate / logistics); amounts are never added up; «получили КП» is a quote, not a deal.
+// Every new quote is a new version; the previous version of the same kind (and supplier) becomes «заменено», nothing is
+// deleted. When the project, the currency or the meaning of a price is really unclear, Женя asks ONE short question
+// and keeps the message as pending; whatever the answer, the record is saved (unclear fields stay «не уточнено»).
+const NOT_RU = '(?<![а-яёa-z])';
+const rx = (src, f = 'i') => new RegExp(src.replace(/\\W\(/g, `${NOT_RU}(`), f);
+const CURRENCIES = [['CNY', /^(cny|rmb|юан\S*|¥)$/i], ['USD', /^(usd|долл\S*|\$)$/i], ['EUR', /^(eur|евро|€)$/i], ['RUB', /^(rub|руб\S*|₽)$/i]];
+const curOf = (w) => (w ? CURRENCIES.find(([, r]) => r.test(w))?.[0] || null : null);
+const WHAT = { object: 'цена объекта', towage: 'буксировка', certificate: 'сертификат', logistics: 'логистика' };
+const WHAT_RX = [['towage', rx('\\W(буксир)')], ['certificate', rx('\\W(сертифик|свидетельств|классификац|рмрс|ррр)')], ['logistics', rx('\\W(доставк|логист|фрахт|перевозк|отгрузк|транспортировк)')],
+  ['object', rx('\\W(цен[аыу]|стоимост|продаж|покупк|за (кран|судно|баржу|объект|двигател))')]];
+const TYPE_RX = [['quote', rx('\\W(кп|коммерческ\\S* предложени|котировк|quotation|оффер)')], ['deal', rx('\\W(купил|продал|покупк|продаж|сделк|контракт|договор)')], ['towage', rx('\\W(буксир)')],
+  ['certificate', rx('\\W(сертифик|свидетельств)')], ['logistics', rx('\\W(доставк|логист|фрахт|перевозк|отгрузк)')], ['request', rx('\\W(запрос|заявк)')],
+  ['status', rx('\\W(статус|заблокир|ожида|ждём|ждем|готов[оа]?\\s)')], ['next_step', rx('\\W(следующ\\S* шаг|дальше|далее|нужно|надо)')]];
+const TYPE_RU = { quote: 'КП', deal: 'покупка/продажа', towage: 'буксировка', certificate: 'сертификат', logistics: 'логистика', request: 'запрос', status: 'статус', next_step: 'следующий шаг' };
+// an order to do something (also after «Проект:» at the start) becomes a task; plain data does not
+const IMPERATIVE = rx('^\\s*(?:[^:\\n]{1,40}:\\s*)?(найди|подготовь|сделай|посчитай|проверь|напиши|составь|сравни|подбери|ищи|узнай|сформируй|дай|запроси|уточни|свяжись|подготовить|найти)');
+const AMOUNT_RX = /(?:(¥|\$|€|₽)\s?)?(\d{1,3}(?:[ \u00a0]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)\s?(млн|миллион\S*|тыс\.?|тысяч\S*|k)?\s?(cny|rmb|usd|eur|rub|юан\S*|долл\S*|евро|руб\S*|¥|\$|€|₽)?/gi;
+function parseAmounts(text) {
+  const out = [];
+  for (const m of String(text).matchAll(AMOUNT_RX)) {
+    const [all, pre, num, mult, post] = m;
+    const after = text.slice(m.index + all.length, m.index + all.length + 3);
+    const cur = curOf(pre) || curOf(post);
+    const before = text.slice(Math.max(0, m.index - 30), m.index);
+    if (!cur && !rx('\\W(цен[аыу]|стоимост\\S*|сумм[аыу]|за|по)\\s*[:–-]?\\s*$').test(before)) continue; // a bare number is a price only right after «цена/стоимость/сумма/за»
+    if (!cur && /^\s?(т|тонн|м|мм|kw|квт|шт|%|дн|сут|час|лет|год)/i.test(text.slice(m.index + all.length))) continue;
+    if (/^\.\d/.test(after) || /\d\.$/.test(before)) continue; // part of a date
+    let v = Number(num.replace(/[ \u00a0]/g, '').replace(',', '.'));
+    if (/^(млн|миллион)/i.test(mult || '')) v *= 1e6; else if (/^(тыс|тысяч|k)/i.test(mult || '')) v *= 1e3;
+    if (!Number.isFinite(v) || v <= 0) continue;
+    out.push({ amount: Math.round(v * 100) / 100, currency: cur, raw: all.trim(), at: m.index, end: m.index + all.length });
+  }
+  // what each amount is for and its basis: the kind word in the amount's own clause, before it («буксировка до Находки
+  // 85 000 USD») or right after it («85 000 USD за буксировку»), never from a neighbouring clause
+  const cut = (x) => Math.max(x.lastIndexOf(','), x.lastIndexOf(';'), x.lastIndexOf('\n'), x.lastIndexOf(':'));
+  for (let i = 0; i < out.length; i++) {
+    const a = out[i];
+    let pre = text.slice(i ? out[i - 1].end : 0, a.at); pre = pre.slice(cut(pre) + 1);
+    let post = text.slice(a.end, i < out.length - 1 ? out[i + 1].at : text.length); post = post.split(/[,;\n]/)[0];
+    const near = (win, fromEnd) => { let best = null; for (const [k, r] of WHAT_RX) { const m = [...win.matchAll(new RegExp(r.source, 'gi'))].at(fromEnd ? -1 : 0); if (m) { const d = fromEnd ? win.length - m.index : m.index; if (!best || d < best.d) best = { k, d }; } } return best?.k || null; };
+    a.what = near(pre, true) || near(post, false);
+    a.basis = (post.match(/\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/) || pre.match(/\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/) || [])[1] || null;
+  }
+  return out;
+}
+function parseRecord(text, { imported = false } = {}) {
+  const t = String(text);
+  const projects = findProjects(t);
+  const types = TYPE_RX.filter(([, r]) => r.test(t)).map(([k]) => k);
+  let amounts = parseAmounts(t);
+  if (imported) amounts = amounts.filter((a) => a.currency); // old notes: only explicit amounts with a currency
+  const basisAll = t.match(/\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b(\s+[А-ЯЁA-Z][а-яёa-z-]+)?/);
+  const basis = basisAll;
+  const services = ['towage', 'certificate', 'logistics'].filter((k) => WHAT_RX.find(([w]) => w === k)[1].test(t));
+  // one amount and no service word anywhere: it is the price of the project object
+  if (amounts.length === 1 && !amounts[0].what && !services.length) amounts[0].what = 'object';
+  // all other amounts are services and exactly one is left: that one is the object price («КП 1,2 млн CNY, буксировка 85 000 USD»)
+  const open = amounts.filter((a) => !a.what);
+  if (amounts.length > 1 && open.length === 1 && amounts.every((a) => !a.what || a.what !== 'object')) open[0].what = 'object';
+  if (amounts.length === 1 && !amounts[0].basis && basisAll) amounts[0].basis = basisAll[1];
+
+  const cp = t.match(rx('\\W(?:от|поставщик\\S*|верф\\S*|компани\\S*|продав\\S*|покупател\\S*|контрагент\\S*)\\s+[«"]?([A-ZА-ЯЁ][\\w&.-]+(?:\\s+[A-ZА-ЯЁ][\\w&.-]+){0,2})[»"]?', 'u'));
+  const counterparty = cp && !findProjects(cp[1]).length && !Object.values(people).some((p) => p.name === cp[1]) ? cp[1] : null;
+  const dm = t.match(/(?<![\d.,])(\d{1,2})\.(\d{2})(?:\.(\d{4}|\d{2}))?(?![\d.,]|\s?(млн|тыс))/);
+  const date = dm && +dm[1] <= 31 && +dm[2] <= 12 ? `${dm[3] ? (dm[3].length === 2 ? '20' + dm[3] : dm[3]) : new Date().getUTCFullYear()}-${dm[2]}-${dm[1].padStart(2, '0')}` : null;
+  const status = rx('\\W(неактуальн|отменил|отказал)').test(t) ? 'неактуально'
+    : rx('\\W(проверил|проверено|проверили|подтвердил|подтверждено|подтвердили)').test(t) ? 'проверено'
+    : rx('\\W(получил\\S*|пришл\\S*|прислал\\S*|дали|выставил\\S*)\\s+(\\S+\\s+)?(кп|коммерческ|предложени|котировк|счёт|счет|инвойс)').test(t) || (types.includes('quote') && rx('\\W(получ|пришл|прислал)').test(t)) ? 'получено КП'
+    : 'со слов пользователя';
+  // a deal is confirmed only by explicit words; a quote or a talk about selling is not a deal
+  const deal = types.includes('deal') ? (rx('\\W((подписал\\S*|подписан\\S*)\\s+(контракт|договор)|оплатил\\S*|оплачен\\S*|сделка (закрыта|состоялась|подписана)|(купили|продали)(?!\\s*(бы|ли)))').test(t) && !types.includes('quote') ? 'подтверждена (со слов пользователя)' : 'обсуждается, не подтверждена') : types.includes('quote') ? 'не подтверждена (только КП)' : null;
+  const order = amounts.length ? ['quote', 'deal', 'towage', 'certificate', 'logistics', 'request', 'status', 'next_step'] : ['status', 'next_step', 'request', 'quote', 'deal', 'towage', 'certificate', 'logistics'];
+  const primary = order.find((k) => types.includes(k)) || null;
+  return { projects, types, type: primary, amounts: amounts.map(({ at, end, ...a }) => ({ ...a, counterparty, date, status })),
+    basis: basis ? basis[0].trim() : null, counterparty, date, status, deal, imperative: IMPERATIVE.test(t),
+    isData: !!(amounts.length || (projects.length && primary)) };
+}
+// the one question Женя may ask, or null
+globalThis.__importexTest = { parseRecordForTest: parseRecord }; // offline tests only (server/test/records.mjs)
+function questionFor(rec) {
+  if (!rec.projects.length) return { field: 'project', text: 'К какому проекту это записать? Напишите имя проекта (например, как в карточке) или «без проекта».' };
+  if (rec.projects.length > 1 && rec.amounts.length) return { field: 'project', text: `Это про какой проект: ${rec.projects.map((p) => p.id).join(' или ')}?` };
+  const noCur = rec.amounts.find((a) => !a.currency);
+  if (noCur) return { field: 'currency', amount: noCur.raw, text: `${noCur.raw} — в какой валюте: CNY, USD, EUR или RUB?` };
+  const noWhat = rec.amounts.find((a) => !a.what);
+  if (noWhat) return { field: 'what', amount: noWhat.raw, text: `${noWhat.raw} ${noWhat.currency} — это цена объекта, буксировка, сертификат или логистика?` };
+  return null;
+}
+// apply the answer to the one question; what stays unclear is marked, not guessed
+function applyAnswer(rec, q, answer) {
+  const a = String(answer);
+  if (q.field === 'project') { const f = findProjects(a); if (f.length) rec.projects = rec.projects.length > 1 ? rec.projects.filter((p) => f.some((x) => x.id === p.id)) : f.slice(0, 1); else if (/без проекта/i.test(a)) rec.projects = []; }
+  if (q.field === 'currency') { const c = (a.match(/cny|rmb|юан\S*|¥|usd|долл\S*|\$|eur|евро|€|rub|руб\S*|₽/i) || [])[0]; for (const x of rec.amounts) if (!x.currency && x.raw === q.amount && curOf(c)) x.currency = curOf(c); }
+  if (q.field === 'what') { const k = rx('\\W(объект|цен|кран|судн)').test(a) ? 'object' : WHAT_RX.find(([w, r]) => w !== 'object' && r.test(a))?.[0]; for (const x of rec.amounts) if (!x.what && x.raw === q.amount && k) x.what = k; }
+  for (const x of rec.amounts) { if (!x.currency) x.currency = null; if (!x.what) x.what = null; }
+  rec.unresolved = [...(rec.projects.length ? [] : ['проект']), ...rec.amounts.filter((x) => !x.currency).map((x) => `валюта ${x.raw}`), ...rec.amounts.filter((x) => !x.what).map((x) => `назначение ${x.raw}`)];
+  return rec;
+}
+// save: raw text + structured fields in the project archive; a new amount replaces the active one of the same kind
+function saveRecord(rec, { text, author, login, bot, where, kind = 'message' }) {
+  const saved = [];
+  const projects = rec.projects.length ? rec.projects : [{ id: null, link: 'без проекта' }];
+  for (const p of projects) {
+    const data = { type: rec.type, types: rec.types, basis: rec.basis, counterparty: rec.counterparty, date: rec.date, status: rec.status, deal: rec.deal, unresolved: rec.unresolved || [], parser: 'rules-1',
+      amounts: rec.amounts.map((a, i) => ({ ...a, id: null, n: i, history: [{ t: new Date().toISOString(), status: a.status, by: author }] })) };
+    const n = addNote({ project: p.id, text, at: new Date().toISOString(), author, login: login || null, bot, where, kind, link: p.link, data });
+    n.data.amounts.forEach((a, i) => { a.id = `${n.id}#${i}`; });
+    for (const a of n.data.amounts) {
+      if (!p.id || !a.what) continue;
+      for (const o of notes) {
+        if (o === n || o.project !== p.id || !o.data?.amounts) continue;
+        for (const b of o.data.amounts) if (b.what === a.what && !b.replacedBy && ['со слов пользователя', 'получено КП', 'проверено'].includes(b.status) && (!a.counterparty || !b.counterparty || a.counterparty === b.counterparty)) {
+          b.replacedBy = a.id; b.status = 'заменено'; b.history = [...(b.history || []), { t: new Date().toISOString(), status: 'заменено', by: author, by_record: a.id }];
+        }
+      }
+    }
+    saved.push(n);
+  }
+  save('project-notes.json', notes);
+  return saved;
+}
+const fmtAmount = (a) => `${a.amount.toLocaleString('ru-RU')} ${a.currency || '(валюта не уточнена)'}${a.basis ? ` ${a.basis}` : ''} — ${a.what ? WHAT[a.what] : 'назначение не уточнено'}${a.counterparty ? `, ${a.counterparty}` : ''}`;
+const projTitle = (id) => (load('projects-book.json', null)?.tables?.projects || []).find((p) => p.id === id)?.title?.split(' / ')[0] || id;
+const recordReply = (rec, saved) => `Записал${saved[0]?.project ? ` в проект ${saved.map((n) => `«${projTitle(n.project)}»`).join(', ')}` : ' без проекта'}: ${rec.type ? TYPE_RU[rec.type] : 'сообщение'}${rec.amounts.length ? `; ${rec.amounts.map(fmtAmount).join('; ')}` : ''}${rec.deal ? `; сделка: ${rec.deal}` : ''}; статус: ${rec.status}${rec.date ? `; дата ${rec.date}` : ''}.${rec.unresolved?.length ? ` Не уточнено: ${rec.unresolved.join(', ')}.` : ''} Исходный текст сохранён дословно.`;
+// old notes (before 12.12): structured fields only from explicit data; bot answers never become data
+for (const n of notes) if (!n.data && n.kind !== 'answer') { n.data = { ...(({ projects, imperative, isData, ...r }) => r)(parseRecord(n.text, { imported: true })), imported: true, parser: 'rules-1' }; n.data.amounts.forEach((a, i) => { a.id = `${n.id}#${i}`; a.history = [{ t: n.at, status: a.status, by: 'импорт старой заметки' }]; }); if (n.data.amounts.length) n.private = 'prices'; }
+save('project-notes.json', notes);
+
 // who may read a note: the owner; amounts only with «Цены и КП»; the rest for everyone signed in
-const noteVisible = (login, n) => login === 'owner' || ((!n.space || hasSpace(login, n.space)) && (!n.private || hasSpace(login, n.private)));
+// a note that carries amounts is a price record even if its text had no currency word
+const noteVisible = (login, n) => login === 'owner' || ((!n.space || hasSpace(login, n.space)) && (!(n.private || n.data?.amounts?.length) || hasSpace(login, n.private || 'prices')));
 // projects: link to these (the bot's answer to a linked message); otherwise find names in the text
 function archiveMessage({ text, author, login, bot, where, kind = 'message', task, space, projects }) {
   if (state.archive === false || space || !text) return [];
@@ -459,7 +598,7 @@ function bookContext(text, space, login) {
     + (quotes.length ? '\nЦены и КП:\n' + quotes.map((q) => `• ${q.project_id}: ${cut(q.position || q.kind, 100)}: ${q.amount ?? '?'} ${q.currency || ''}${q.unit ? '/' + q.unit : ''}; ${cut(q.supplier, 60)}; ${cut(q.status, 60)} (источник: ${cut(q.source, 80) || '?'}, дата ${q.date || q.imported_at || '?'})`).join('\n') : '');
 }
 
-const assistantPrompt = (login) => `${COMMON}\nТы — личный AI-ассистент сотрудника ${people[login]?.name || login} в офисе Импортекс. Помнишь его разговор, отвечаешь коротко. Работу отделов (подбор, расчёт, КП, поиск, документ) берёт координатор: в этом случае скажи, что задача поставлена в очередь.`;
+const assistantPrompt = (login) => `${COMMON}\nТы — ${asstName(login) ? `${asstName(login)}, ` : ''}личный AI-ассистент сотрудника ${people[login]?.name || login} в офисе Импортекс${login === ROOT ? ' и координатор офиса: отчёты руководителей и специалистов идут через тебя' : ''}. Помнишь его разговор, отвечаешь коротко. Работу отделов (подбор, расчёт, КП, поиск, документ) берёт координатор: в этом случае скажи, что задача поставлена в очередь.`;
 
 const DIR_OF_TOPIC = { dispatch: 'office', procurement: 'equit', ships: 'ships', engines: 'ships', kamchatka: 'ships', crm: 'crm', it: 'it' };
 const TOPIC_OF_DIR = { office: 'dispatch', equit: 'procurement', ships: 'ships', crm: 'crm', pr: 'crm', it: 'it', accounting: null };
@@ -489,7 +628,34 @@ async function send(botKey, chatId, text, threadId) {
 // Every incoming request from a person: DM to any bot, the shared office group or a closed group.
 // where = { bot, chat, thread }: the report goes back to the same place.
 async function intake({ text, login, who, uid, where, hintTopic, space }) {
-  const linked = archiveMessage({ text, author: who, login, bot: where.bot, where: whereOf(where), space });
+  // личка с Женей (офис-бот): business data from free text goes into the project card, one short question at most
+  if (where.bot === 'office' && where.chat > 0 && login && !space && state.archive !== false) {
+    state.pending ||= {};
+    const pend = state.pending[login];
+    const src = { author: who, login, bot: where.bot, where: whereOf(where) };
+    if (pend && Date.now() - Date.parse(pend.at) < 6 * 3600e3) {
+      delete state.pending[login]; save('state.json', state);
+      const rec = applyAnswer(pend.rec, pend.q, text);
+      const saved = saveRecord(rec, { ...src, text: pend.text });
+      const again = parseRecord(text);
+      await send(where.bot, where.chat, recordReply(rec, saved)).catch(() => {});
+      if (!again.isData && !again.imperative) return; // it was just the answer
+    }
+    const rec = parseRecord(text);
+    if (rec.isData) {
+      const q = questionFor(rec);
+      if (q) { state.pending[login] = { text, rec, q, at: new Date().toISOString() }; save('state.json', state); return send(where.bot, where.chat, q.text); }
+      rec.unresolved = [];
+      const saved = saveRecord(rec, { ...src, text });
+      await send(where.bot, where.chat, recordReply(rec, saved)).catch(() => {});
+      if (!rec.imperative) return; // data only: recorded, no task
+      return intakeWork({ text, login, who, uid, where, hintTopic, space, linked: rec.projects });
+    }
+  }
+  return intakeWork({ text, login, who, uid, where, hintTopic, space });
+}
+async function intakeWork({ text, login, who, uid, where, hintTopic, space, linked: pre }) {
+  const linked = pre || archiveMessage({ text, author: who, login, bot: where.bot, where: whereOf(where), space });
   const r = await route(text, hintTopic);
   const hkey = login ? `person:${login}` : `${where.bot}:${where.chat}`;
   // in groups people also talk to each other: only work requests become tasks, small talk gets no answer
@@ -501,7 +667,7 @@ async function intake({ text, login, who, uid, where, hintTopic, space }) {
     let answer;
     try { answer = await claude(login ? assistantPrompt(login) : persona(agentById(where.bot)), h, { login }); } catch (e) { answer = `Не получилось ответить: ${e.message}`; }
     h.push({ role: 'assistant', content: answer }); save('history.json', history);
-    if (linked.length) archiveMessage({ text: answer, author: login ? `ассистент ${pname(login)} (бот)` : `${BOTS[where.bot]?.name || where.bot} (бот)`, bot: where.bot, where: whereOf(where), kind: 'answer', projects: linked });
+    if (linked.length) archiveMessage({ text: answer, author: login ? `${asstLabel(login)} (бот)` : `${BOTS[where.bot]?.name || where.bot} (бот)`, bot: where.bot, where: whereOf(where), kind: 'answer', projects: linked });
     addLog(where.bot, 'dm', who, text, null, null, login || `chat:${where.chat}`); // personal: only this person sees it
     return send(where.bot, where.chat, answer, where.thread);
   }
@@ -517,7 +683,7 @@ async function intake({ text, login, who, uid, where, hintTopic, space }) {
   const t = newTask(bot, text, who, { v: 2, text: text.slice(0, 4000), brief: r.brief, topic: space ? null : r.topic, direction: r.direction, requester: login, owner: login, requesterTg: uid, space, reply: where, company: BOTS[bot].company || 'Импортекс', ...(linked.length ? { projects: linked.map((p) => p.id) } : {}), ...(rk ? { route: { key: rk, stage: 0, stages: JSON.parse(JSON.stringify(org.routes[rk].stages)), log: [] } } : {}) });
   if (login) { const h = (history[hkey] ||= []); h.push({ role: 'user', content: text }, { role: 'assistant', content: `Поставил задачу ${t.id} в очередь: ${r.brief}` }); while (h.length > 20) h.shift(); save('history.json', history); }
   addLog(bot, space ? 'closed' : where.chat === state.group ? 'group' : 'dm', who, text, t.id);
-  setStatus(t, 'queued', login ? `ассистент ${pname(login)}` : 'координатор');
+  setStatus(t, 'queued', login ? asstLabel(login) : 'Женя (координатор)');
   await send(where.bot, where.chat, `${t.id} принята. Направление: ${dir.name}${space ? ` (закрыто: ${SPACES[space]})` : ''}. Руководитель направления: ${pname(dirManager(r.direction))}.${t.route ? ` Маршрут «${org.routes[t.route.key].name}»: ${routeText(t)}.` : ''} В очереди: ${tasks.filter((x) => x.status === 'queued').length}. Отчёт придёт сюда.`, where.thread).catch(() => {});
   pump();
 }
@@ -543,7 +709,7 @@ async function work(t) {
   const lead = roster.find((a) => a.direction === dirKey && a.lead) || agentById('office');
   const agent = await pickAgent(dirKey, t.text);
   t.agent = agent.id; t.lead = lead.id; t.direction = dirKey;
-  t.chain = [t.requester ? `ассистент ${pname(t.requester)}` : t.from, `${dir.name}: ${sig(lead)}`, ...(agent.id !== lead.id ? [sig(agent)] : [])];
+  t.chain = [t.requester ? asstLabel(t.requester) : t.from, `${dir.name}: ${sig(lead)}`, ...(agent.id !== lead.id ? [sig(agent)] : [])];
   setStatus(t, 'work', sig(agent));
   const book = bookContext(t.text, t.space, t.requester);
   const system = `${persona(agent)}\n\n${RESULT_RULES}${book}`;
@@ -899,6 +1065,7 @@ async function handle(botKey, bot, msg) {
     return send(botKey, chatId, `Задач: ${vis.length}, открытых: ${open.length}\n\n${lines.join('\n') || 'Пока задач нет.'}${text === '/my' ? '' : '\n\nТолько свои: /my'}`);
   }
   // project archive: /note проект текст (explicit), /notes проект (last records), /archive on|off (owner)
+  if (text === '/cancel' && me && state.pending?.[me]) { delete state.pending[me]; save('state.json', state); return send(botKey, chatId, 'Хорошо, ничего не записал.'); }
   if (/^\/archive\b/.test(text) && isOwner) {
     const v = text.split(/\s+/)[1];
     if (v === 'on' || v === 'off') { state.archive = v === 'on'; save('state.json', state); audit('Telegram', 'archive', v, ''); }
@@ -912,7 +1079,8 @@ async function handle(botKey, bot, msg) {
     if (!p) return send(botKey, chatId, `Не нашёл проект «${key || ''}» в книге истории. Формат: ${cmd === '/note' ? '/note проект текст' : '/notes проект'} (имя из названия, например латиницей или кириллицей, или id).`);
     if (cmd === '/note') {
       if (!rest.length) return send(botKey, chatId, 'Формат: /note проект текст');
-      const n = addNote({ project: p.id, text: rest.join(' '), at: new Date().toISOString(), author: me ? people[me].name : msg.from.first_name || String(uid), login: me, bot: botKey, where: whereOf({ chat: chatId, thread: msg.message_thread_id }), kind: 'note', link: 'командой /note' });
+      const rec = parseRecord(rest.join(' ')); rec.projects = [{ id: p.id, link: 'командой /note' }]; rec.unresolved = [...rec.amounts.filter((x) => !x.currency).map((x) => `валюта ${x.raw}`), ...rec.amounts.filter((x) => !x.what).map((x) => `назначение ${x.raw}`)];
+      const [n] = saveRecord(rec, { text: rest.join(' '), author: me ? people[me].name : msg.from.first_name || String(uid), login: me, bot: botKey, where: whereOf({ chat: chatId, thread: msg.message_thread_id }), kind: 'note' });
       return send(botKey, chatId, `Записал в архив проекта «${p.title}» (${n.id}). Текст сохранён дословно.`);
     }
     const list = notes.filter((n) => n.project === p.id && noteVisible(viewer || 'nobody', n)).slice(-10);
@@ -1149,7 +1317,7 @@ http.createServer(async (req, res) => {
       // only the caller, the managers above them and the people below them (everyone for the owner)
       people: Object.fromEntries([...sc.people].map((l) => {
         const p = people[l], below = sc.team.has(l);
-        return [l, { name: p.name, note: p.note, manager: sc.people.has(p.manager) ? p.manager : null, ...(below ? { telegram: !!p.tg, assistant: { open: open((t) => t.requester === l) } } : {}) }];
+        return [l, { name: p.name, note: p.note, manager: sc.people.has(p.manager) ? p.manager : null, ...(below ? { telegram: !!p.tg, assistant: { name: asstName(l), open: open((t) => t.requester === l) } } : {}) }];
       })),
       directions: Object.fromEntries([...sc.dirs].map((k) => {
         const d = DIRS()[k], m = dirManager(k);
