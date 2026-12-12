@@ -5,12 +5,13 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 
-export async function startBot() {
+export async function startBot(seed = {}) {
   const here = path.dirname(new URL(import.meta.url).pathname);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'importex-bot-'));
   fs.copyFileSync(path.join(here, '..', 'bot.mjs'), path.join(dir, 'bot.mjs'));
   fs.writeFileSync(path.join(dir, '.env'), 'TG_OFFICE=o\nTG_SHIPS=s\nTG_EQUIT=e\nANTHROPIC_API_KEY=sk-ant-test\nBOOK_GITHUB_TOKEN=github_pat_test\nOPENAI_API_KEY=sk-test-openai\n');
   fs.mkdirSync(path.join(dir, 'data'));
+  for (const [f, v] of Object.entries(seed)) fs.writeFileSync(path.join(dir, 'data', f), JSON.stringify(v));
   fs.writeFileSync(path.join(dir, 'data', 'state.json'), JSON.stringify({ owner: 1, allowed: [], offsets: {}, cabinetKey: 'k', group: -100, topics: {} }));
   fs.writeFileSync(path.join(dir, 'data', 'accounts.json'), JSON.stringify({ nikita: { name: 'Никита', temp: 'old-temp', salt: 's', hash: 'h', mustChange: true } }));
 

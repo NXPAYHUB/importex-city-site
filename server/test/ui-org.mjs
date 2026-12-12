@@ -81,11 +81,11 @@ const listText = (page) => page.locator('#og-list').innerText();
   const { page, ctx } = await open('vyacheslav', session('vyacheslav'));
   const t = await orgText(page);
   assert.match(t, /Ваша ветка/); assert.match(await listText(page), /T-2002/);
-  assert.match(await listText(page), /T-2001/);
-  assert.match(t, /Эмилия/); assert.match(t, /Снабжение ЭКВИТ/); assert.match(t, /сотрудники: Эмилия/); assert.match(t, /внутренние исполнители/i); assert.match(t, /Елена/); assert.match(t, /Чэнь Цзин/);
+  assert.match(await listText(page), /T-2001/); assert.match(await listText(page), /маршрут «Заявка из Китая»: Никита \+ Эмилия → Вячеслав/);
+  assert.match(t, /Никита/); assert.match(t, /Эмилия/); assert.match(t, /Снабжение ЭКВИТ/); assert.match(t, /сотрудники: Эмилия/); assert.match(t, /внутренние исполнители/i); assert.match(t, /Елена/); assert.match(t, /Чэнь Цзин/);
   for (const n of ['Лариса', 'Слава', 'Витя', 'AI · бухгалтер-аналитик', 'Бухгалтерия']) assert.ok(!t.includes(n), `Vyacheslav must not see ${n}`);
   if (shots) { await settle(page); await page.screenshot({ path: path.join(shots, 'komandy-sotrudnik.png') }); }
-  await ctx.close(); ok('UI Vyacheslav: head of supply with Emilia and internal AI roles (Елена, Игорь, Чэнь Цзин), accounting hidden');
+  await ctx.close(); ok('UI Vyacheslav: under Nikita, head of supply (staff Emilia, internal AI roles Елена, Игорь, Чэнь Цзин), China route shown, accounting hidden');
 }
 // Slava: his manager above, the ЭКВИТ direction where his task is, no accounting; projects without prices
 {
