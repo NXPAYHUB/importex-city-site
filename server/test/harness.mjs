@@ -9,6 +9,8 @@ export async function startBot(seed = {}) {
   const here = path.dirname(new URL(import.meta.url).pathname);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'importex-bot-'));
   fs.copyFileSync(path.join(here, '..', 'bot.mjs'), path.join(dir, 'bot.mjs'));
+  fs.copyFileSync(path.join(here, '..', 'roles.json'), path.join(dir, 'roles.json')); // role catalog; prompts from the repo
+  process.env.IMPORTEX_ROLES_DIR = path.join(here, '..', '..', '.claude', 'agents');
   fs.writeFileSync(path.join(dir, '.env'), 'TG_OFFICE=o\nTG_SHIPS=s\nTG_EQUIT=e\nANTHROPIC_API_KEY=sk-ant-test\nBOOK_GITHUB_TOKEN=github_pat_test\nOPENAI_API_KEY=sk-test-openai\n');
   fs.mkdirSync(path.join(dir, 'data'));
   for (const [f, v] of Object.entries(seed)) fs.writeFileSync(path.join(dir, 'data', f), JSON.stringify(v));

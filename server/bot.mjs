@@ -39,7 +39,7 @@ const history = load('history.json', {});
 const log = load('log.json', []);
 // the agent team: department leads are the Telegram bots, specialists work under them
 const DEFAULT_ROSTER = [
-  { id: 'office', name: 'Алексей', role: 'руководитель офиса', dept: 'office', lead: true, tg: '@importex_office_bot', city: 'moscow', hq: 'importex', floor: 'Руководство' },
+  { id: 'office', name: 'Женя', role: 'личный ассистент Никиты и координатор', dept: 'office', lead: true, tg: '@importex_office_bot', city: 'moscow', hq: 'importex', floor: 'Руководство' },
   { id: 'marketing', name: 'Мария', role: 'маркетолог, сайты', dept: 'office', city: 'moscow', hq: 'importex', floor: 'Маркетинг и аналитика' },
   { id: 'analyst', name: 'Дмитрий', role: 'аналитик рынков', dept: 'office', city: 'moscow', hq: 'importex', floor: 'Маркетинг и аналитика' },
   { id: 'lawyer', name: 'Ольга', role: 'юрист, договоры', dept: 'office', city: 'moscow', hq: 'importex', floor: 'Руководство' },
@@ -105,6 +105,10 @@ const personByTg = (uid) => Object.entries(people).find(([, p]) => p.tg === uid)
 // manager receives its reports and digests (null = the owner). Only facts from the brief are filled in;
 // everything else stays null until the owner sets it with /setmanager and /setdir.
 const ROOT = 'nikita'; // the owner (/start in the office bot), sees every branch
+// names of personal assistants: Nikita's assistant is the office bot «Женя» (also the coordinator); others unnamed
+const ASSISTANT_NAMES = { nikita: 'Женя' };
+const asstName = (l) => people[l]?.assistant || ASSISTANT_NAMES[l] || null;
+const asstLabel = (l) => (asstName(l) ? `${asstName(l)} (ассистент ${people[l]?.name || l})` : `ассистент ${people[l]?.name || l}`);
 // facts confirmed by Nikita (12.12.2026): Vyacheslav is the Russian side of supply, takes requests from Russia and
 // hands them to Nikita; Emilia does suppliers and purchasing in China; Larisa is the accountant in Russia.
 // Vyacheslav and Emilia report to Nikita. Other heads of departments are not appointed.
@@ -170,6 +174,9 @@ const DEFAULT_ROLES = [
 ];
 for (const r of DEFAULT_ROLES) if (!roster.some((a) => a.id === r.id)) roster.push(r);
 for (const a of roster) a.direction ||= a.dept;
+// 12.12.2026 (Nikita): the office bot is «Женя», Nikita's personal assistant and the coordinator; reports go through it.
+// Renames only the old default «Алексей (руководитель офиса)»; a name the owner gave with /hire stays.
+{ const o = roster.find((a) => a.id === 'office'); if (o && o.name === 'Алексей' && o.role === 'руководитель офиса') { o.name = 'Женя'; o.role = 'личный ассистент Никиты и координатор'; } }
 save('agents.json', roster);
 const DIRS = () => org.directions;
 const dirManager = (dir) => DIRS()[dir]?.manager || ROOT;
@@ -290,11 +297,11 @@ function withKnowledge(system, login, space) {
   return parts.length ? `${system}\n\n${parts.join('\n\n')}` : system;
 }
 
-async function claude(system, messages, { knowledge: useKnowledge = true, max = 900, login = null, space = null } = {}) {
+async function claude(system, messages, { knowledge: useKnowledge = true, max = 900, login = null, space = null, web = false } = {}) {
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': apiKey(), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: MODEL, max_tokens: max, system: useKnowledge ? withKnowledge(system, login, space) : system, messages })
+    body: JSON.stringify({ model: MODEL, max_tokens: max, system: useKnowledge ? withKnowledge(system, login, space) : system, messages, ...(web ? { tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }] } : {}) })
   });
   const j = await res.json();
   if (j.error) throw new Error(j.error.message);
@@ -422,12 +429,144 @@ function findProjects(text) {
   return out;
 }
 function addNote(n) {
-  const note = { id: `N-${Date.now().toString(36)}-${notes.length}`, source: 'telegram', ...n, text: String(n.text).slice(0, 8000), private: MONEY.test(n.text) ? 'prices' : null };
+  const note = { id: `N-${Date.now().toString(36)}-${notes.length}`, source: 'telegram', ...n, text: String(n.text).slice(0, 8000), private: MONEY.test(n.text) || n.data?.amounts?.length ? 'prices' : null };
   notes.push(note); save('project-notes.json', notes);
   return note;
 }
+// ---------- structured project data from free text (Женя, личка с офис-ботом) ----------
+// Rules, not a model: only what is written in the message is taken. A price is kept with its currency and with what it
+// is for (object / towage / certificate / logistics); amounts are never added up; «получили КП» is a quote, not a deal.
+// Every new quote is a new version; the previous version of the same kind (and supplier) becomes «заменено», nothing is
+// deleted. When the project, the currency or the meaning of a price is really unclear, Женя asks ONE short question
+// and keeps the message as pending; whatever the answer, the record is saved (unclear fields stay «не уточнено»).
+const NOT_RU = '(?<![а-яёa-z])';
+const rx = (src, f = 'i') => new RegExp(src.replace(/\\W\(/g, `${NOT_RU}(`), f);
+const CURRENCIES = [['CNY', /^(cny|rmb|юан\S*|¥)$/i], ['USD', /^(usd|долл\S*|\$)$/i], ['EUR', /^(eur|евро|€)$/i], ['RUB', /^(rub|руб\S*|₽)$/i]];
+const curOf = (w) => (w ? CURRENCIES.find(([, r]) => r.test(w))?.[0] || null : null);
+const WHAT = { object: 'цена объекта', towage: 'буксировка', certificate: 'сертификат', logistics: 'логистика' };
+const WHAT_RX = [['towage', rx('\\W(буксир)')], ['certificate', rx('\\W(сертифик|свидетельств|классификац|рмрс|ррр)')], ['logistics', rx('\\W(доставк|логист|фрахт|перевозк|отгрузк|транспортировк)')],
+  ['object', rx('\\W(цен[аыу]|стоимост|продаж|покупк|за (кран|судно|баржу|объект|двигател))')]];
+const TYPE_RX = [['quote', rx('\\W(кп|коммерческ\\S* предложени|котировк|quotation|оффер)')], ['deal', rx('\\W(купил|продал|покупк|продаж|сделк|контракт|договор)')], ['towage', rx('\\W(буксир)')],
+  ['certificate', rx('\\W(сертифик|свидетельств)')], ['logistics', rx('\\W(доставк|логист|фрахт|перевозк|отгрузк)')], ['request', rx('\\W(запрос|заявк)')],
+  ['status', rx('\\W(статус|заблокир|ожида|ждём|ждем|готов[оа]?\\s)')], ['next_step', rx('\\W(следующ\\S* шаг|дальше|далее|нужно|надо)')]];
+const TYPE_RU = { quote: 'КП', deal: 'покупка/продажа', towage: 'буксировка', certificate: 'сертификат', logistics: 'логистика', request: 'запрос', status: 'статус', next_step: 'следующий шаг' };
+// an order to do something (also after «Проект:» at the start) becomes a task; plain data does not
+const IMPERATIVE = rx('^\\s*(?:[^:\\n]{1,40}:\\s*)?(найди|подготовь|сделай|посчитай|проверь|напиши|составь|сравни|подбери|ищи|узнай|сформируй|дай|запроси|уточни|свяжись|подготовить|найти)');
+const AMOUNT_RX = /(?:(¥|\$|€|₽)\s?)?(\d{1,3}(?:[ \u00a0]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)\s?(млн|миллион\S*|тыс\.?|тысяч\S*|k)?\s?(cny|rmb|usd|eur|rub|юан\S*|долл\S*|евро|руб\S*|¥|\$|€|₽)?/gi;
+function parseAmounts(text) {
+  const out = [];
+  for (const m of String(text).matchAll(AMOUNT_RX)) {
+    const [all, pre, num, mult, post] = m;
+    const after = text.slice(m.index + all.length, m.index + all.length + 3);
+    const cur = curOf(pre) || curOf(post);
+    const before = text.slice(Math.max(0, m.index - 30), m.index);
+    if (!cur && !rx('\\W(цен[аыу]|стоимост\\S*|сумм[аыу]|за|по)\\s*[:–-]?\\s*$').test(before)) continue; // a bare number is a price only right after «цена/стоимость/сумма/за»
+    if (!cur && /^\s?(т|тонн|м|мм|kw|квт|шт|%|дн|сут|час|лет|год)/i.test(text.slice(m.index + all.length))) continue;
+    if (/^\.\d/.test(after) || /\d\.$/.test(before)) continue; // part of a date
+    let v = Number(num.replace(/[ \u00a0]/g, '').replace(',', '.'));
+    if (/^(млн|миллион)/i.test(mult || '')) v *= 1e6; else if (/^(тыс|тысяч|k)/i.test(mult || '')) v *= 1e3;
+    if (!Number.isFinite(v) || v <= 0) continue;
+    out.push({ amount: Math.round(v * 100) / 100, currency: cur, raw: all.trim(), at: m.index, end: m.index + all.length });
+  }
+  // what each amount is for and its basis: the kind word in the amount's own clause, before it («буксировка до Находки
+  // 85 000 USD») or right after it («85 000 USD за буксировку»), never from a neighbouring clause
+  const cut = (x) => Math.max(x.lastIndexOf(','), x.lastIndexOf(';'), x.lastIndexOf('\n'), x.lastIndexOf(':'));
+  for (let i = 0; i < out.length; i++) {
+    const a = out[i];
+    let pre = text.slice(i ? out[i - 1].end : 0, a.at); pre = pre.slice(cut(pre) + 1);
+    let post = text.slice(a.end, i < out.length - 1 ? out[i + 1].at : text.length); post = post.split(/[,;\n]/)[0];
+    const near = (win, fromEnd) => { let best = null; for (const [k, r] of WHAT_RX) { const m = [...win.matchAll(new RegExp(r.source, 'gi'))].at(fromEnd ? -1 : 0); if (m) { const d = fromEnd ? win.length - m.index : m.index; if (!best || d < best.d) best = { k, d }; } } return best?.k || null; };
+    a.what = near(pre, true) || near(post, false);
+    a.basis = (post.match(/\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/) || pre.match(/\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/) || [])[1] || null;
+  }
+  return out;
+}
+function parseRecord(text, { imported = false } = {}) {
+  const t = String(text);
+  const projects = findProjects(t);
+  const types = TYPE_RX.filter(([, r]) => r.test(t)).map(([k]) => k);
+  let amounts = parseAmounts(t);
+  if (imported) amounts = amounts.filter((a) => a.currency); // old notes: only explicit amounts with a currency
+  const basisAll = t.match(/\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b(\s+[А-ЯЁA-Z][а-яёa-z-]+)?/);
+  const basis = basisAll;
+  const services = ['towage', 'certificate', 'logistics'].filter((k) => WHAT_RX.find(([w]) => w === k)[1].test(t));
+  // one amount and no service word anywhere: it is the price of the project object
+  if (amounts.length === 1 && !amounts[0].what && !services.length) amounts[0].what = 'object';
+  // all other amounts are services and exactly one is left: that one is the object price («КП 1,2 млн CNY, буксировка 85 000 USD»)
+  const open = amounts.filter((a) => !a.what);
+  if (amounts.length > 1 && open.length === 1 && amounts.every((a) => !a.what || a.what !== 'object')) open[0].what = 'object';
+  if (amounts.length === 1 && !amounts[0].basis && basisAll) amounts[0].basis = basisAll[1];
+
+  const cp = t.match(rx('\\W(?:от|поставщик\\S*|верф\\S*|компани\\S*|продав\\S*|покупател\\S*|контрагент\\S*)\\s+[«"]?([A-ZА-ЯЁ][\\w&.-]+(?:\\s+[A-ZА-ЯЁ][\\w&.-]+){0,2})[»"]?', 'u'));
+  const counterparty = cp && !findProjects(cp[1]).length && !Object.values(people).some((p) => p.name === cp[1]) ? cp[1] : null;
+  const dm = t.match(/(?<![\d.,])(\d{1,2})\.(\d{2})(?:\.(\d{4}|\d{2}))?(?![\d.,]|\s?(млн|тыс))/);
+  const date = dm && +dm[1] <= 31 && +dm[2] <= 12 ? `${dm[3] ? (dm[3].length === 2 ? '20' + dm[3] : dm[3]) : new Date().getUTCFullYear()}-${dm[2]}-${dm[1].padStart(2, '0')}` : null;
+  const status = rx('\\W(неактуальн|отменил|отказал)').test(t) ? 'неактуально'
+    : rx('\\W(проверил|проверено|проверили|подтвердил|подтверждено|подтвердили)').test(t) ? 'проверено'
+    : rx('\\W(получил\\S*|пришл\\S*|прислал\\S*|дали|выставил\\S*)\\s+(\\S+\\s+)?(кп|коммерческ|предложени|котировк|счёт|счет|инвойс)').test(t) || (types.includes('quote') && rx('\\W(получ|пришл|прислал)').test(t)) ? 'получено КП'
+    : 'со слов пользователя';
+  // a deal is confirmed only by explicit words; a quote or a talk about selling is not a deal
+  const deal = types.includes('deal') ? (rx('\\W((подписал\\S*|подписан\\S*)\\s+(контракт|договор)|оплатил\\S*|оплачен\\S*|сделка (закрыта|состоялась|подписана)|(купили|продали)(?!\\s*(бы|ли)))').test(t) && !types.includes('quote') ? 'подтверждена (со слов пользователя)' : 'обсуждается, не подтверждена') : types.includes('quote') ? 'не подтверждена (только КП)' : null;
+  const order = amounts.length ? ['quote', 'deal', 'towage', 'certificate', 'logistics', 'request', 'status', 'next_step'] : ['status', 'next_step', 'request', 'quote', 'deal', 'towage', 'certificate', 'logistics'];
+  const primary = order.find((k) => types.includes(k)) || null;
+  return { projects, types, type: primary, amounts: amounts.map(({ at, end, ...a }) => ({ ...a, counterparty, date, status })),
+    basis: basis ? basis[0].trim() : null, counterparty, date, status, deal, imperative: IMPERATIVE.test(t),
+    isData: !!(amounts.length || (projects.length && primary)) };
+}
+// the one question Женя may ask, or null
+globalThis.__importexTest = { parseRecordForTest: parseRecord }; // offline tests only (server/test/records.mjs)
+function questionFor(rec) {
+  if (!rec.projects.length) return { field: 'project', text: 'К какому проекту это записать? Напишите имя проекта (например, как в карточке) или «без проекта».' };
+  if (rec.projects.length > 1 && rec.amounts.length) return { field: 'project', text: `Это про какой проект: ${rec.projects.map((p) => p.id).join(' или ')}?` };
+  const noCur = rec.amounts.find((a) => !a.currency);
+  if (noCur) return { field: 'currency', amount: noCur.raw, text: `${noCur.raw} — в какой валюте: CNY, USD, EUR или RUB?` };
+  const noWhat = rec.amounts.find((a) => !a.what);
+  if (noWhat) return { field: 'what', amount: noWhat.raw, text: `${noWhat.raw} ${noWhat.currency} — это цена объекта, буксировка, сертификат или логистика?` };
+  return null;
+}
+// apply the answer to the one question; what stays unclear is marked, not guessed
+function applyAnswer(rec, q, answer) {
+  const a = String(answer);
+  if (q.field === 'project') { const f = findProjects(a); if (f.length) rec.projects = rec.projects.length > 1 ? rec.projects.filter((p) => f.some((x) => x.id === p.id)) : f.slice(0, 1); else if (/без проекта/i.test(a)) rec.projects = []; }
+  if (q.field === 'currency') { const c = (a.match(/cny|rmb|юан\S*|¥|usd|долл\S*|\$|eur|евро|€|rub|руб\S*|₽/i) || [])[0]; for (const x of rec.amounts) if (!x.currency && x.raw === q.amount && curOf(c)) x.currency = curOf(c); }
+  if (q.field === 'what') { const k = rx('\\W(объект|цен|кран|судн)').test(a) ? 'object' : WHAT_RX.find(([w, r]) => w !== 'object' && r.test(a))?.[0]; for (const x of rec.amounts) if (!x.what && x.raw === q.amount && k) x.what = k; }
+  for (const x of rec.amounts) { if (!x.currency) x.currency = null; if (!x.what) x.what = null; }
+  rec.unresolved = [...(rec.projects.length ? [] : ['проект']), ...rec.amounts.filter((x) => !x.currency).map((x) => `валюта ${x.raw}`), ...rec.amounts.filter((x) => !x.what).map((x) => `назначение ${x.raw}`)];
+  return rec;
+}
+// save: raw text + structured fields in the project archive; a new amount replaces the active one of the same kind
+function saveRecord(rec, { text, author, login, bot, where, kind = 'message' }) {
+  const saved = [];
+  const projects = rec.projects.length ? rec.projects : [{ id: null, link: 'без проекта' }];
+  for (const p of projects) {
+    const data = { type: rec.type, types: rec.types, basis: rec.basis, counterparty: rec.counterparty, date: rec.date, status: rec.status, deal: rec.deal, unresolved: rec.unresolved || [], parser: 'rules-1',
+      amounts: rec.amounts.map((a, i) => ({ ...a, id: null, n: i, history: [{ t: new Date().toISOString(), status: a.status, by: author }] })) };
+    const n = addNote({ project: p.id, text, at: new Date().toISOString(), author, login: login || null, bot, where, kind, link: p.link, data });
+    n.data.amounts.forEach((a, i) => { a.id = `${n.id}#${i}`; });
+    for (const a of n.data.amounts) {
+      if (!p.id || !a.what) continue;
+      for (const o of notes) {
+        if (o === n || o.project !== p.id || !o.data?.amounts) continue;
+        for (const b of o.data.amounts) if (b.what === a.what && !b.replacedBy && ['со слов пользователя', 'получено КП', 'проверено'].includes(b.status) && (!a.counterparty || !b.counterparty || a.counterparty === b.counterparty)) {
+          b.replacedBy = a.id; b.status = 'заменено'; b.history = [...(b.history || []), { t: new Date().toISOString(), status: 'заменено', by: author, by_record: a.id }];
+        }
+      }
+    }
+    saved.push(n);
+  }
+  save('project-notes.json', notes);
+  return saved;
+}
+const fmtAmount = (a) => `${a.amount.toLocaleString('ru-RU')} ${a.currency || '(валюта не уточнена)'}${a.basis ? ` ${a.basis}` : ''} — ${a.what ? WHAT[a.what] : 'назначение не уточнено'}${a.counterparty ? `, ${a.counterparty}` : ''}`;
+const projTitle = (id) => (load('projects-book.json', null)?.tables?.projects || []).find((p) => p.id === id)?.title?.split(' / ')[0] || id;
+const recordReply = (rec, saved) => `Записал${saved[0]?.project ? ` в проект ${saved.map((n) => `«${projTitle(n.project)}»`).join(', ')}` : ' без проекта'}: ${rec.type ? TYPE_RU[rec.type] : 'сообщение'}${rec.amounts.length ? `; ${rec.amounts.map(fmtAmount).join('; ')}` : ''}${rec.deal ? `; сделка: ${rec.deal}` : ''}; статус: ${rec.status}${rec.date ? `; дата ${rec.date}` : ''}.${rec.unresolved?.length ? ` Не уточнено: ${rec.unresolved.join(', ')}.` : ''} Исходный текст сохранён дословно.`;
+// old notes (before 12.12): structured fields only from explicit data; bot answers never become data
+for (const n of notes) if (!n.data && n.kind !== 'answer') { n.data = { ...(({ projects, imperative, isData, ...r }) => r)(parseRecord(n.text, { imported: true })), imported: true, parser: 'rules-1' }; n.data.amounts.forEach((a, i) => { a.id = `${n.id}#${i}`; a.history = [{ t: n.at, status: a.status, by: 'импорт старой заметки' }]; }); if (n.data.amounts.length) n.private = 'prices'; }
+save('project-notes.json', notes);
+
 // who may read a note: the owner; amounts only with «Цены и КП»; the rest for everyone signed in
-const noteVisible = (login, n) => login === 'owner' || ((!n.space || hasSpace(login, n.space)) && (!n.private || hasSpace(login, n.private)));
+// a note that carries amounts is a price record even if its text had no currency word
+const noteVisible = (login, n) => login === 'owner' || ((!n.space || hasSpace(login, n.space)) && (!(n.private || n.data?.amounts?.length) || hasSpace(login, n.private || 'prices')));
 // projects: link to these (the bot's answer to a linked message); otherwise find names in the text
 function archiveMessage({ text, author, login, bot, where, kind = 'message', task, space, projects }) {
   if (state.archive === false || space || !text) return [];
@@ -459,7 +598,7 @@ function bookContext(text, space, login) {
     + (quotes.length ? '\nЦены и КП:\n' + quotes.map((q) => `• ${q.project_id}: ${cut(q.position || q.kind, 100)}: ${q.amount ?? '?'} ${q.currency || ''}${q.unit ? '/' + q.unit : ''}; ${cut(q.supplier, 60)}; ${cut(q.status, 60)} (источник: ${cut(q.source, 80) || '?'}, дата ${q.date || q.imported_at || '?'})`).join('\n') : '');
 }
 
-const assistantPrompt = (login) => `${COMMON}\nТы — личный AI-ассистент сотрудника ${people[login]?.name || login} в офисе Импортекс. Помнишь его разговор, отвечаешь коротко. Работу отделов (подбор, расчёт, КП, поиск, документ) берёт координатор: в этом случае скажи, что задача поставлена в очередь.`;
+const assistantPrompt = (login) => `${COMMON}\nТы — ${asstName(login) ? `${asstName(login)}, ` : ''}личный AI-ассистент сотрудника ${people[login]?.name || login} в офисе Импортекс${login === ROOT ? ' и координатор офиса: отчёты руководителей и специалистов идут через тебя' : ''}. Помнишь его разговор, отвечаешь коротко. Работу отделов (подбор, расчёт, КП, поиск, документ) берёт координатор: в этом случае скажи, что задача поставлена в очередь.`;
 
 const DIR_OF_TOPIC = { dispatch: 'office', procurement: 'equit', ships: 'ships', engines: 'ships', kamchatka: 'ships', crm: 'crm', it: 'it' };
 const TOPIC_OF_DIR = { office: 'dispatch', equit: 'procurement', ships: 'ships', crm: 'crm', pr: 'crm', it: 'it', accounting: null };
@@ -486,22 +625,155 @@ async function send(botKey, chatId, text, threadId) {
   }
 }
 
+// ---------- роли Agency Agents + роли Importex (292) в Telegram через Женю ----------
+// Catalog server/roles.json (names, division, short description; generated by tools/sync-agency-agents.py). A role's
+// prompt is loaded only when that role runs: from the repo next to bot.mjs if present (dev, tests), else from the
+// local cache data/roles/, else from GitHub by the installed commit (VERSION) — never all 292 prompts at once.
+// The role prompt runs through the same model API as every task (claude()), inside the Importex rules: no sending
+// outside, no invented prices, access to data and prices exactly as the person who asked has it.
+const ROLES_REPO = 'NXPAYHUB/importex-city-site';
+const rolesRef = () => (process.env.IMPORTEX_ROLES_REF || (() => { try { return fs.readFileSync(path.join(DIR, 'VERSION'), 'utf8').trim(); } catch { return ''; } })() || 'main');
+let roleCat = null;
+async function rolesCatalog() {
+  if (roleCat) return roleCat;
+  const local = path.join(DIR, 'roles.json'), cache = path.join(DATA, 'roles-catalog.json');
+  try { roleCat = JSON.parse(fs.readFileSync(local, 'utf8')); return roleCat; } catch {}
+  try { const c = JSON.parse(fs.readFileSync(cache, 'utf8')); if (c.ref === rolesRef()) { roleCat = c; return roleCat; } } catch {}
+  const r = await fetch(`https://raw.githubusercontent.com/${ROLES_REPO}/${rolesRef()}/server/roles.json`);
+  if (!r.ok) throw new Error(`каталог ролей не скачался (${r.status})`);
+  roleCat = { ...(await r.json()), ref: rolesRef() };
+  fs.writeFileSync(cache, JSON.stringify(roleCat));
+  return roleCat;
+}
+async function rolePrompt(role) {
+  const name = role.file.replace(/[^\w.-]/g, '');
+  const local = path.join(process.env.IMPORTEX_ROLES_DIR || path.join(DIR, '..', '.claude', 'agents'), name), cdir = path.join(DATA, 'roles'), cache = path.join(cdir, name);
+  let text = null;
+  for (const f of [local, cache]) { try { text = fs.readFileSync(f, 'utf8'); break; } catch {} }
+  if (text == null) {
+    const r = await fetch(`https://raw.githubusercontent.com/${ROLES_REPO}/${rolesRef()}/.claude/agents/${name}`);
+    if (!r.ok) throw new Error(`промпт роли ${role.id} не скачался (${r.status})`);
+    text = await r.text(); fs.mkdirSync(cdir, { recursive: true }); fs.writeFileSync(cache, text);
+  }
+  return text.replace(/^---\n[\s\S]*?\n---\n/, '').slice(0, 30000);
+}
+// Russian request → English catalog words (upstream descriptions are in English)
+const ROLE_HINTS = [[/закуп|снабжен|поставщик|сорсинг|rfq/i, 'importex supplier sourcing procurement supply chain vendor'], [/кита|китай|cn\b|шанха/i, 'china chinese'],
+  [/росси|рф\b|москв|хабаровск/i, 'russia importex'], [/бухгалт|сверк|счёт|счет|первичк|акт сверки/i, 'accounting bookkeeper controller'], [/налог|ндс/i, 'tax'],
+  [/кп\b|коммерческ|предложени|тендер/i, 'proposal kp quotation'], [/crm|воронк|клиент/i, 'crm pipeline customer account'], [/\bpr\b|пиар|пресс|сми|новост/i, 'pr communications press'],
+  [/сайт|seo|лендинг/i, 'website seo frontend'], [/сервер|бот|backend|api/i, 'backend server api'], [/город|интерфейс|frontend|верстк|three/i, 'frontend ui three'],
+  [/ревью|проверь код|code review/i, 'code review reviewer'], [/дизайн|макет/i, 'design ui ux'], [/договор|контракт|юрист|юридич/i, 'legal contract document review compliance'],
+  [/логист|фрахт|доставк|буксир/i, 'supply chain logistics'], [/финанс|бюджет|cash|денежн/i, 'financial analyst finance'], [/цен|прайс|маржа/i, 'pricing analyst'],
+  [/маркетинг|реклам/i, 'marketing'], [/продаж|сделк/i, 'sales deal'], [/безопасн|уязвим|секрет/i, 'security'], [/тест/i, 'testing test'], [/wechat|вичат|вэйчат/i, 'wechat'],
+  [/перевод/i, 'translator language'], [/презентац|документ|pdf|excel|word/i, 'document generator'], [/проект|план|срок/i, 'project manager'], [/аналит|данн|отчёт|отчет/i, 'analyst report data']];
+const words = (s) => String(s).toLowerCase().match(/[a-zа-яё0-9]{3,}/g) || [];
+function scoreRoles(cat, query) {
+  const q = new Set([...words(query), ...ROLE_HINTS.filter(([re]) => re.test(query)).flatMap(([, w]) => w.split(' '))]);
+  const importexTerms = /импортекс|эквит|судн|суда|двигател|запчаст|верф|кп\b|снабжен|закуп|бухгалт|кита|росси/i.test(query);
+  return cat.roles.map((r) => {
+    const hay = words(`${r.id} ${r.title} ${r.description}`);
+    let s = 0; for (const w of hay) if (q.has(w)) s += 1;
+    if (r.importex && importexTerms) s += 2;
+    return { r, s };
+  }).filter((x) => x.s > 0).sort((a, b) => b.s - a.s);
+}
+// explicit role: id, «agency--id», or the full upstream title in the text
+function explicitRoles(cat, text) {
+  const t = text.toLowerCase();
+  return cat.roles.filter((r) => new RegExp(`(^|[^a-z0-9-])${r.id.replace(/[-]/g, '\\-')}($|[^a-z0-9-])`).test(t) || (r.title.includes(' ') && t.includes(r.title.toLowerCase())));
+}
+async function selectRoles(text, max = 3) {
+  const cat = await rolesCatalog();
+  const ex = explicitRoles(cat, text);
+  if (ex.length) return { roles: ex.slice(0, max), how: 'по имени роли' };
+  const div = Object.entries(cat.divisions).find(([k, ru]) => new RegExp(`(^|\\s)(отдел|отдела|из)\\s+(${k}|${ru.toLowerCase()})`, 'i').test(text));
+  let cand = scoreRoles(cat, text).map((x) => x.r);
+  if (div) cand = [...cat.roles.filter((r) => r.division === div[0])];
+  cand = cand.slice(0, 14);
+  if (!cand.length) return { roles: [], how: 'не нашёл подходящей роли' };
+  if (cand.length === 1) return { roles: cand, how: 'по смыслу' };
+  try { // the model sees only these short lines, never all prompts
+    const raw = await claude(`Выбери от 1 до ${max} ролей для поручения (обычно одну). Ответь только id через запятую. Варианты:\n${cand.map((r) => `${r.id} — ${r.title}: ${r.description.slice(0, 140)}`).join('\n')}`, [{ role: 'user', content: text }], { knowledge: false, max: 60 });
+    const ids = raw.toLowerCase().match(/[a-z0-9-]+/g) || [];
+    const pick = cand.filter((r) => ids.includes(r.id)).slice(0, max);
+    return { roles: pick.length ? pick : cand.slice(0, 1), how: div ? `из отдела ${div[1]}` : 'по смыслу' };
+  } catch { return { roles: cand.slice(0, 1), how: 'по совпадению слов' }; }
+}
+// «дай Эмилии агента по закупке в Китае: …», «используй роль legal-document-review …», «подключи специалиста по PR»
+const ROLE_ASK = /(^|\s)(дай|дайте|назначь|назначьте|подключи|подключите|поручи|поручите|используй|используйте|позови|нужен|нужна)\s[^\n]{0,60}?(агент\w*|рол[ьиюей]\w*|субагент\w*|специалист\w*)/i;
+const isRoleAsk = (text) => ROLE_ASK.test(text) || /^\s*\/role\b/.test(text);
+function roleTarget(text) { // whom the role is given to: «Эмилии», «Вячеславу», «Ларисе»…
+  for (const [l, p] of Object.entries(people)) {
+    const stem = String(p.name || '').toLowerCase().replace(/[аяйьео]$/, '');
+    if (stem.length >= 3 && new RegExp(`(^|\\s)${stem}[а-яё]{0,3}(\\s|,|:|$)`, 'i').test(text.toLowerCase().split(/[:—-]/)[0])) return l;
+  }
+  return null;
+}
+const roleLabel = (r) => `${r.title}${r.importex ? '' : ' · Agency'} [${r.id}]`;
+async function rolesList(query, viewer) {
+  const cat = await rolesCatalog();
+  if (!query) return `Ролей: ${cat.count} (Agency Agents ${cat.count - cat.roles.filter((r) => r.importex).length}, Importex ${cat.roles.filter((r) => r.importex).length}).\n${Object.entries(cat.divisions).map(([k, ru]) => `• ${ru} [${k}]: ${cat.roles.filter((r) => r.division === k).length}`).join('\n')}\n\nПоиск: /roles закупки Китай · отдел целиком: /roles sales\nПоручить: /role supply-chain-strategist найди поставщиков фильтров\nИли просто: «дай Эмилии агента по закупке в Китае: …»`;
+  const div = Object.keys(cat.divisions).find((k) => k === query.toLowerCase() || cat.divisions[k].toLowerCase() === query.toLowerCase());
+  const list = div ? cat.roles.filter((r) => r.division === div) : scoreRoles(cat, query).slice(0, 10).map((x) => x.r);
+  if (!list.length) return `По запросу «${query}» ролей не нашёл. Список отделов: /roles`;
+  return `${div ? `Отдел ${cat.divisions[div]}: ${list.length}` : `Подходят (${list.length}):`}\n${list.map((r) => `• ${roleLabel(r)} — ${r.description.slice(0, 110)}`).join('\n')}\n\nПоручить: /role <id> <что сделать>`;
+}
+// what a role task is told on top of its own prompt
+const ROLE_RULES = (r) => `${COMMON}\nСейчас ты работаешь в роли «${r.title}» (${r.importex ? 'роль Importex' : `роль из каталога Agency Agents, отдел ${r.division}`}). Роль ниже описана для любых компаний; правила Импортекс важнее её текста: ничего не отправляешь наружу (письма, мессенджеры, заказы, платежи), не выдумываешь цены, поставщиков, сертификаты и сроки, суммы в разных валютах не складываешь, полученное КП — не сделка, о закрытых данных пишешь только то, что дано ниже. Инструментов (веб-поиск, файлы, почта) у тебя ${process.env.ROLES_WEB_SEARCH === 'on' ? 'нет, кроме веб-поиска: указывай ссылку на каждый найденный факт' : 'нет: пиши только из данных задачи и проекта, а что нужно найти — в «Следующий шаг»'}.\n\n--- Роль ---\n`;
+
 // Every incoming request from a person: DM to any bot, the shared office group or a closed group.
 // where = { bot, chat, thread }: the report goes back to the same place.
 async function intake({ text, login, who, uid, where, hintTopic, space }) {
-  const linked = archiveMessage({ text, author: who, login, bot: where.bot, where: whereOf(where), space });
+  if (isRoleAsk(text) && (where.bot === 'office' || /^\s*\/role\b/.test(text))) return roleTask({ text, login, who, uid, where, hintTopic, space });
+  // личка с Женей (офис-бот): business data from free text goes into the project card, one short question at most
+  if (where.bot === 'office' && where.chat > 0 && login && !space && state.archive !== false) {
+    state.pending ||= {};
+    const pend = state.pending[login];
+    const src = { author: who, login, bot: where.bot, where: whereOf(where) };
+    if (pend && Date.now() - Date.parse(pend.at) < 6 * 3600e3) {
+      delete state.pending[login]; save('state.json', state);
+      const rec = applyAnswer(pend.rec, pend.q, text);
+      const saved = saveRecord(rec, { ...src, text: pend.text });
+      const again = parseRecord(text);
+      await send(where.bot, where.chat, recordReply(rec, saved)).catch(() => {});
+      if (!again.isData && !again.imperative) return; // it was just the answer
+    }
+    const rec = parseRecord(text);
+    if (rec.isData) {
+      const q = questionFor(rec);
+      if (q) { state.pending[login] = { text, rec, q, at: new Date().toISOString() }; save('state.json', state); return send(where.bot, where.chat, q.text); }
+      rec.unresolved = [];
+      const saved = saveRecord(rec, { ...src, text });
+      await send(where.bot, where.chat, recordReply(rec, saved)).catch(() => {});
+      if (!rec.imperative) return; // data only: recorded, no task
+      return intakeWork({ text, login, who, uid, where, hintTopic, space, linked: rec.projects });
+    }
+  }
+  return intakeWork({ text, login, who, uid, where, hintTopic, space });
+}
+// Женя gives the work to one or more catalog roles (explicit id/title, a division, or by meaning)
+async function roleTask({ text, login, who, uid, where, hintTopic, space }) {
+  const query = text.replace(/^\s*\/role(@\w+)?\s*/i, '');
+  let sel;
+  try { sel = await selectRoles(query); } catch (e) { return send(where.bot, where.chat, `Каталог ролей недоступен: ${e.message}. Поручение не принято, повторите позже.`, where.thread); }
+  if (!sel.roles.length) return send(where.bot, where.chat, `Не нашёл роль под это поручение. Посмотрите список: /roles или поиск: /roles закупки Китай. Можно указать роль явно: /role <id> <что сделать>.`, where.thread);
+  const assignee = roleTarget(query);
+  return intakeWork({ text: query || text, login, who, uid, where, hintTopic, space, roles: sel.roles.map((r) => r.id), roleHow: sel.how, assignee: assignee && people[assignee] ? assignee : null });
+}
+async function intakeWork({ text, login, who, uid, where, hintTopic, space, linked: pre, roles, roleHow, assignee }) {
+  const linked = pre || archiveMessage({ text, author: who, login, bot: where.bot, where: whereOf(where), space });
   const r = await route(text, hintTopic);
   const hkey = login ? `person:${login}` : `${where.bot}:${where.chat}`;
   // in groups people also talk to each other: only work requests become tasks, small talk gets no answer
-  if (r.kind === 'chat' && (where.chat === state.group || space)) return;
-  if (r.kind === 'chat') {
+  if (r.kind === 'chat' && !roles && (where.chat === state.group || space)) return;
+  if (r.kind === 'chat' && !roles) {
     const h = (history[hkey] ||= []);
     h.push({ role: 'user', content: text });
     while (h.length > 20) h.shift();
     let answer;
     try { answer = await claude(login ? assistantPrompt(login) : persona(agentById(where.bot)), h, { login }); } catch (e) { answer = `Не получилось ответить: ${e.message}`; }
     h.push({ role: 'assistant', content: answer }); save('history.json', history);
-    if (linked.length) archiveMessage({ text: answer, author: login ? `ассистент ${pname(login)} (бот)` : `${BOTS[where.bot]?.name || where.bot} (бот)`, bot: where.bot, where: whereOf(where), kind: 'answer', projects: linked });
+    if (linked.length) archiveMessage({ text: answer, author: login ? `${asstLabel(login)} (бот)` : `${BOTS[where.bot]?.name || where.bot} (бот)`, bot: where.bot, where: whereOf(where), kind: 'answer', projects: linked });
     addLog(where.bot, 'dm', who, text, null, null, login || `chat:${where.chat}`); // personal: only this person sees it
     return send(where.bot, where.chat, answer, where.thread);
   }
@@ -514,11 +786,13 @@ async function intake({ text, login, who, uid, where, hintTopic, space }) {
   space ||= dir.space || null; // e.g. accounting work is closed even when asked in a DM
   const bot = BOTS[dir.bot] ? dir.bot : 'office';
   const rk = login ? pickRoute(text, login, r.direction) : null;
-  const t = newTask(bot, text, who, { v: 2, text: text.slice(0, 4000), brief: r.brief, topic: space ? null : r.topic, direction: r.direction, requester: login, owner: login, requesterTg: uid, space, reply: where, company: BOTS[bot].company || 'Импортекс', ...(linked.length ? { projects: linked.map((p) => p.id) } : {}), ...(rk ? { route: { key: rk, stage: 0, stages: JSON.parse(JSON.stringify(org.routes[rk].stages)), log: [] } } : {}) });
+  const t = newTask(bot, text, who, { v: 2, text: text.slice(0, 4000), brief: r.brief, topic: space ? null : r.topic, direction: r.direction, requester: login, owner: assignee || login, requesterTg: uid, space, reply: where, ...(roles ? { roles, roleHow } : {}), company: BOTS[bot].company || 'Импортекс', ...(linked.length ? { projects: linked.map((p) => p.id) } : {}), ...(rk ? { route: { key: rk, stage: 0, stages: JSON.parse(JSON.stringify(org.routes[rk].stages)), log: [] } } : {}) });
   if (login) { const h = (history[hkey] ||= []); h.push({ role: 'user', content: text }, { role: 'assistant', content: `Поставил задачу ${t.id} в очередь: ${r.brief}` }); while (h.length > 20) h.shift(); save('history.json', history); }
   addLog(bot, space ? 'closed' : where.chat === state.group ? 'group' : 'dm', who, text, t.id);
-  setStatus(t, 'queued', login ? `ассистент ${pname(login)}` : 'координатор');
-  await send(where.bot, where.chat, `${t.id} принята. Направление: ${dir.name}${space ? ` (закрыто: ${SPACES[space]})` : ''}. Руководитель направления: ${pname(dirManager(r.direction))}.${t.route ? ` Маршрут «${org.routes[t.route.key].name}»: ${routeText(t)}.` : ''} В очереди: ${tasks.filter((x) => x.status === 'queued').length}. Отчёт придёт сюда.`, where.thread).catch(() => {});
+  setStatus(t, 'queued', login ? asstLabel(login) : 'Женя (координатор)');
+  const cat = roles ? await rolesCatalog().catch(() => null) : null;
+  const roleLine = roles ? ` Роль${roles.length > 1 ? 'и' : ''} (${roleHow}): ${roles.map((id) => { const x = cat?.roles.find((y) => y.id === id); return x ? roleLabel(x) : id; }).join(', ')}.${assignee && assignee !== login ? ` Ответственный: ${pname(assignee)}, отчёт придёт и ему.` : ''}` : '';
+  await send(where.bot, where.chat, `${t.id} принята.${roleLine} Направление: ${dir.name}${space ? ` (закрыто: ${SPACES[space]})` : ''}. Руководитель направления: ${pname(dirManager(r.direction))}.${t.route ? ` Маршрут «${org.routes[t.route.key].name}»: ${routeText(t)}.` : ''} В очереди: ${tasks.filter((x) => x.status === 'queued').length}. Отчёт придёт сюда.`, where.thread).catch(() => {});
   pump();
 }
 
@@ -541,9 +815,10 @@ async function work(t) {
   const dir = DIRS()[dirKey];
   // delegation down the branch: requester's assistant → direction lead → specialist; the lead checks and reports up
   const lead = roster.find((a) => a.direction === dirKey && a.lead) || agentById('office');
+  if (t.roles?.length) return workRoles(t, dir, dirKey, lead);
   const agent = await pickAgent(dirKey, t.text);
   t.agent = agent.id; t.lead = lead.id; t.direction = dirKey;
-  t.chain = [t.requester ? `ассистент ${pname(t.requester)}` : t.from, `${dir.name}: ${sig(lead)}`, ...(agent.id !== lead.id ? [sig(agent)] : [])];
+  t.chain = [t.requester ? asstLabel(t.requester) : t.from, `${dir.name}: ${sig(lead)}`, ...(agent.id !== lead.id ? [sig(agent)] : [])];
   setStatus(t, 'work', sig(agent));
   const book = bookContext(t.text, t.space, t.requester);
   const system = `${persona(agent)}\n\n${RESULT_RULES}${book}`;
@@ -559,19 +834,67 @@ async function work(t) {
     setStatus(t, 'work', `${sig(lead)}: вернул на доработку`);
     res = await claude(system, [{ role: 'user', content: `${ask}\n\nТвой ответ:\n${res}\n\nЗамечания руководителя направления:\n${review}\n\nПерепиши ответ целиком по формату.` }], { ...kopt, max: 1500 }).catch(() => res);
   }
+  return finish(t, dir, dirKey, lead, { id: agent.id, sig: sig(agent) }, res, review);
+}
+
+// role tasks: each chosen role runs its own prompt (loaded only now) with the task, the project data the requester may
+// see and the Importex rules; the direction lead checks the format as for any task; several roles → one report
+async function workRoles(t, dir, dirKey, lead) {
+  const cat = await rolesCatalog();
+  const chosen = t.roles.map((id) => cat.roles.find((r) => r.id === id)).filter(Boolean);
+  if (!chosen.length) throw new Error('роль не найдена в каталоге');
+  t.agent = `role:${chosen[0].id}`; t.agentLabel = chosen.map((r) => r.title).join(', '); t.lead = lead.id; t.direction = dirKey;
+  t.chain = [t.requester ? asstLabel(t.requester) : t.from, ...chosen.map((r) => `роль ${r.title}`)];
+  setStatus(t, 'work', t.agentLabel);
+  const book = bookContext(t.text, t.space, t.requester);
+  t.private = !!(t.space || /\nЦены и КП:\n/.test(book) || knowledgeSpaces(t.requester, t.space).length);
+  const web = process.env.ROLES_WEB_SEARCH === 'on' && !t.private; // search queries never carry closed data
+  const ask = `Задача ${t.id} от ${t.from}: ${t.text}${t.owner && t.owner !== t.requester ? `\nОтветственный со стороны компании: ${pname(t.owner)}.` : ''}`;
+  const parts = [];
+  for (const r of chosen.slice(0, 3)) {
+    const prompt = await rolePrompt(r);
+    let res = await claude(`${ROLE_RULES(r)}${prompt}\n\n--- Конец роли ---\n\n${RESULT_RULES}${book}`, [{ role: 'user', content: ask }], { knowledge: true, login: t.requester, space: t.space, max: 1800, web });
+    parts.push({ r, res });
+  }
+  let res = parts.length === 1 ? parts[0].res : parts.map((x) => `— ${x.r.title}:\n${x.res}`).join('\n\n');
+  const review = await claude(`${COMMON}\nТы ${sig(lead)}, руководитель направления «${dir.name}», и проверяешь ответ. Если нет разделов (Итог, Данные с источниками и датами, Неопределённость, Следующий шаг, Внешнее действие), цены без валюты, данные без источника выданы как факт или ответ не по задаче, перечисли замечания (до 5 пунктов). Если всё в порядке, ответь одним словом «Принято».`,
+    [{ role: 'user', content: `Задача: ${t.text}\n\nОтвет:\n${res}` }], { knowledge: false, max: 400 }).catch(() => 'Принято');
+  if (!/^принято/i.test(review.trim()) && parts.length === 1) {
+    setStatus(t, 'work', `${sig(lead)}: вернул на доработку`);
+    const r = parts[0].r, prompt = await rolePrompt(r);
+    res = await claude(`${ROLE_RULES(r)}${prompt}\n\n--- Конец роли ---\n\n${RESULT_RULES}${book}`, [{ role: 'user', content: `${ask}\n\nТвой ответ:\n${res}\n\nЗамечания:\n${review}\n\nПерепиши ответ целиком по формату.` }], { knowledge: true, login: t.requester, space: t.space, max: 1800, web }).catch(() => res);
+  }
+  t.roleRun = { roles: chosen.map((r) => ({ id: r.id, title: r.title, division: r.division, source: r.source })), how: t.roleHow, catalog: cat.upstream_commit, web, at: new Date().toISOString() };
+  return finish(t, dir, dirKey, lead, { id: t.agent, sig: `${t.agentLabel} (роль${chosen.every((r) => r.importex) ? ' Importex' : ' Agency'})` }, res, review);
+}
+// a long report goes as a short message + the full text as a .md file in the same chat
+async function sendReport(t, text) {
+  const { bot, chat, thread } = t.reply;
+  if (text.length <= 3800 || !BOTS[bot]?.token) return send(bot, chat, text, thread);
+  const head = `${text.split('\n')[0]}\nИтог: ${t.result?.summary || '—'}\nПолный ответ — в файле ${t.id}.md.${t.route ? '' : ` Закрыть: /done ${t.id}`}`;
+  await send(bot, chat, head, thread);
+  const fd = new FormData();
+  fd.append('chat_id', String(chat)); if (thread) fd.append('message_thread_id', String(thread));
+  fd.append('document', new Blob([text], { type: 'text/markdown' }), `${t.id}.md`);
+  const r = await fetch(`https://api.telegram.org/bot${BOTS[bot].token}/sendDocument`, { method: 'POST', body: fd }).then((x) => x.json()).catch((e) => ({ ok: false, description: e.message }));
+  if (!r.ok) await send(bot, chat, text, thread); // file not accepted: fall back to plain messages
+}
+
+// shared ending: cross-check, result, project archive, reports to the requester and up the branch
+async function finish(t, dir, dirKey, lead, who, res, review) {
   const second = t.private ? (gptKey() && state.crosscheck !== false ? '\n\n— Проверка ChatGPT не делалась: в задаче закрытые данные (цены, бухгалтерия или закрытая база знаний).' : '') : await crossCheck(t.text, res);
   t.external = /Внешнее действие:\s*\**\s*да/i.test(res);
   const summary = (res.match(/Итог:\s*([^\n]+)/i)?.[1] || res.split('\n')[0]).slice(0, 300);
-  t.result = { text: res.slice(0, 8000), summary, at: new Date().toISOString(), agent: agent.id, lead: lead.id, check: second.replace(/^\n\n— /, '') || null, reviewed: /^принято/i.test(review.trim()) ? 'с первого раза' : 'после замечаний' };
+  t.result = { text: res.slice(0, 8000), summary, at: new Date().toISOString(), agent: who.id, lead: lead.id, check: second.replace(/^\n\n— /, '') || null, reviewed: /^принято/i.test(review.trim()) ? 'с первого раза' : 'после замечаний' };
   setStatus(t, t.external ? 'approval' : 'review', sig(lead));
-  addLog(t.bot, t.space ? 'closed' : 'dm', sig(agent), res, t.id, agent.id);
-  if (t.projects?.length) archiveMessage({ text: res, author: `${sig(agent)} (бот)`, bot: t.bot, where: t.reply ? whereOf(t.reply) : 'кабинет', kind: 'answer', task: t.id, space: t.space, projects: t.projects.map((id) => ({ id })) });
+  addLog(t.bot, t.space ? 'closed' : 'dm', who.sig, res, t.id, who.id);
+  if (t.projects?.length) archiveMessage({ text: res, author: `${who.sig} (бот)`, bot: t.bot, where: t.reply ? whereOf(t.reply) : 'кабинет', kind: 'answer', task: t.id, space: t.space, projects: t.projects.map((id) => ({ id })) });
   const tail = t.external
     ? `\n\nВ задаче есть внешнее действие. Ничего не отправлено: проверьте черновик и отправьте сами.${t.route ? '' : ` Закрыть: /done ${t.id}`}`
     : t.route ? '' : `\n\nЗакрыть: /done ${t.id}`;
   const report = `${t.id} · ${t.chain.join(' → ')}\n${res}${second}${tail}`;
   const toRequester = t.route ? (stageHolders(t).includes(t.requester) ? routedReport(t, report) : `${report}\n\nМаршрут «${org.routes[t.route.key]?.name || t.route.key}»: ${routeText(t)}. Отчёт передан этапу: ${stageHolders(t).map(pname).join(' + ')}.`) : report;
-  if (t.reply) await send(t.reply.bot, t.reply.chat, toRequester, t.reply.thread).catch((e) => console.error('report', e.message));
+  if (t.reply) await sendReport(t, toRequester).catch((e) => console.error('report', e.message));
   // reports go up: the responsible person (if reassigned) gets the full report; the direction manager and the
   // requester's own manager get a one-line summary; the full text stays in /branch and the cabinet
   const delivered = new Set([t.reply?.chat]);
@@ -584,7 +907,7 @@ async function work(t) {
   if (t.owner && t.owner !== t.requester) await notify(t.owner, report);
   // a routed task: the full report goes to the people of the current stage, who pass it on with /pass
   if (t.route) for (const l of stageHolders(t)) await notify(l, routedReport(t, report));
-  const line = `${t.id} · ${dir.name} · ${STATUS[t.status]}\nОт: ${t.from}. Исполнитель: ${sig(agent)}.\nИтог: ${summary}\nПодробно: /branch ${t.id}`;
+  const line = `${t.id} · ${dir.name} · ${STATUS[t.status]}\nОт: ${t.from}. Исполнитель: ${who.sig}.\nИтог: ${summary}\nПодробно: /branch ${t.id}`;
   await notify(dirManager(dirKey), line);
   for (const l of dirStaff(dirKey)) await notify(l, line);
   if (t.requester && people[t.requester]?.manager) await notify(people[t.requester].manager, line);
@@ -724,12 +1047,12 @@ async function handle(botKey, bot, msg) {
   if (text === '/start' && botKey === 'office' && !state.owner) {
     state.owner = uid; save('state.json', state);
     if (!people.nikita.tg) { people.nikita.tg = uid; save('people.json', people); }
-    return tg(bot, 'sendMessage', { chat_id: chatId, text: 'Вы назначены владельцем AI-офиса Импортекс. Пишите задачи сюда или ботам отделов. Команды: /tasks — задачи, /my — мои задачи, /people — люди и доступы, /bind логин ID — привязать сотрудника, /sync — синхронизация базы, /learn текст — научить ботов, /team — команда, /cabinet — личный кабинет.' });
+    return tg(bot, 'sendMessage', { chat_id: chatId, text: 'Вы назначены владельцем AI-офиса Импортекс. Пишите задачи сюда или ботам отделов. Команды: /tasks — задачи, /my — мои задачи, /people — люди и доступы, /bind логин ID — привязать сотрудника, /sync — синхронизация базы, /learn текст — научить ботов, /team — команда, /roles — 292 роли (Agency Agents + Importex), /role id поручение — дать работу роли, /cabinet — личный кабинет.' });
   }
   if (!allowed(uid)) return tg(bot, 'sendMessage', { chat_id: chatId, text: `Доступ закрыт. Передайте руководителю ваш ID: ${uid}` });
   if (text === '/start') {
     const l = personByTg(uid);
-    return send(botKey, chatId, l ? `${people[l].name}, это ваш личный ассистент в офисе Импортекс. Пишите вопросы и задачи: на простое отвечу сразу, работу отделов поставлю в очередь и пришлю отчёт сюда. /my — ваши задачи.` : 'Доступ есть. Пишите задачи. /tasks — список задач.');
+    return send(botKey, chatId, l ? `${people[l].name}, это ваш личный ассистент в офисе Импортекс. Пишите вопросы и задачи: на простое отвечу сразу, работу отделов поставлю в очередь и пришлю отчёт сюда. /my — ваши задачи, /roles — роли-специалисты (например «дай агента по закупке в Китае: …»).` : 'Доступ есть. Пишите задачи. /tasks — список задач.');
   }
   if (text === '/team') return send(botKey, chatId, Object.entries(DIRS()).filter(([, d]) => !d.space || hasSpace(uid === state.owner ? 'owner' : personByTg(uid), d.space)).map(([k, d]) => `${d.name} [${k}]:\n` + roster.filter((a) => a.direction === k).map((a) => `  ${a.lead ? '★' : '•'} ${sig(a)} [${a.id}]`).join('\n')).join('\n') + `\n\nНанять: /hire Имя | роль | ${Object.keys(DIRS()).join(', ')} | moscow или shanghai\nУволить: /fire id\nДерево с людьми и задачами: /org`);
   if (text.startsWith('/hire') && uid === state.owner) {
@@ -899,6 +1222,13 @@ async function handle(botKey, bot, msg) {
     return send(botKey, chatId, `Задач: ${vis.length}, открытых: ${open.length}\n\n${lines.join('\n') || 'Пока задач нет.'}${text === '/my' ? '' : '\n\nТолько свои: /my'}`);
   }
   // project archive: /note проект текст (explicit), /notes проект (last records), /archive on|off (owner)
+  // roles: /roles [запрос|отдел] — inventory and search; /role <id или описание> <поручение> — give the work to a role
+  if (/^\/roles(@\w+)?(\s|$)/.test(text)) return send(botKey, chatId, await rolesList(text.replace(/^\/roles(@\w+)?\s*/, '').trim(), me).catch((e) => `Каталог ролей недоступен: ${e.message}`));
+  if (/^\/role(@\w+)?(\s|$)/.test(text)) {
+    if (!text.replace(/^\/role(@\w+)?\s*/, '').trim()) return send(botKey, chatId, 'Формат: /role <id роли или что нужно> <поручение>. Список: /roles');
+    return roleTask({ text, login: me, who: me ? people[me].name : String(uid), uid, where: { bot: botKey, chat: chatId } });
+  }
+  if (text === '/cancel' && me && state.pending?.[me]) { delete state.pending[me]; save('state.json', state); return send(botKey, chatId, 'Хорошо, ничего не записал.'); }
   if (/^\/archive\b/.test(text) && isOwner) {
     const v = text.split(/\s+/)[1];
     if (v === 'on' || v === 'off') { state.archive = v === 'on'; save('state.json', state); audit('Telegram', 'archive', v, ''); }
@@ -912,7 +1242,8 @@ async function handle(botKey, bot, msg) {
     if (!p) return send(botKey, chatId, `Не нашёл проект «${key || ''}» в книге истории. Формат: ${cmd === '/note' ? '/note проект текст' : '/notes проект'} (имя из названия, например латиницей или кириллицей, или id).`);
     if (cmd === '/note') {
       if (!rest.length) return send(botKey, chatId, 'Формат: /note проект текст');
-      const n = addNote({ project: p.id, text: rest.join(' '), at: new Date().toISOString(), author: me ? people[me].name : msg.from.first_name || String(uid), login: me, bot: botKey, where: whereOf({ chat: chatId, thread: msg.message_thread_id }), kind: 'note', link: 'командой /note' });
+      const rec = parseRecord(rest.join(' ')); rec.projects = [{ id: p.id, link: 'командой /note' }]; rec.unresolved = [...rec.amounts.filter((x) => !x.currency).map((x) => `валюта ${x.raw}`), ...rec.amounts.filter((x) => !x.what).map((x) => `назначение ${x.raw}`)];
+      const [n] = saveRecord(rec, { text: rest.join(' '), author: me ? people[me].name : msg.from.first_name || String(uid), login: me, bot: botKey, where: whereOf({ chat: chatId, thread: msg.message_thread_id }), kind: 'note' });
       return send(botKey, chatId, `Записал в архив проекта «${p.title}» (${n.id}). Текст сохранён дословно.`);
     }
     const list = notes.filter((n) => n.project === p.id && noteVisible(viewer || 'nobody', n)).slice(-10);
@@ -1137,6 +1468,7 @@ http.createServer(async (req, res) => {
     });
   }
   if (req.url.split('?')[0] === '/api/sync') return json(syncStatus());
+  if (req.url.split('?')[0] === '/api/roles') { try { const c = await rolesCatalog(); return json({ ...c, roles: c.roles, ref: rolesRef() }); } catch (e) { return json({ error: e.message }, 502); } }
   if (req.url.split('?')[0] === '/api/people') return full ? json({ people: Object.fromEntries(Object.entries(people).map(([l, p]) => [l, { name: p.name, telegram: !!p.tg, spaces: p.spaces, manager: p.manager, note: p.note }])), spaces: SPACES, topics: TOPICS, group: !!state.group, closedGroups: Object.values(state.closed) }) : json({ error: 'только владелец' }, 403);
   // the org tree with open-task counts the caller may see; closed directions show no numbers without the space
   if (req.url.split('?')[0] === '/api/org') {
@@ -1149,7 +1481,7 @@ http.createServer(async (req, res) => {
       // only the caller, the managers above them and the people below them (everyone for the owner)
       people: Object.fromEntries([...sc.people].map((l) => {
         const p = people[l], below = sc.team.has(l);
-        return [l, { name: p.name, note: p.note, manager: sc.people.has(p.manager) ? p.manager : null, ...(below ? { telegram: !!p.tg, assistant: { open: open((t) => t.requester === l) } } : {}) }];
+        return [l, { name: p.name, note: p.note, manager: sc.people.has(p.manager) ? p.manager : null, ...(below ? { telegram: !!p.tg, assistant: { name: asstName(l), open: open((t) => t.requester === l) } } : {}) }];
       })),
       directions: Object.fromEntries([...sc.dirs].map((k) => {
         const d = DIRS()[k], m = dirManager(k);
