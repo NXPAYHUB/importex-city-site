@@ -1706,15 +1706,17 @@ http.createServer(async (req, res) => {
   const full = who === 'owner' || who === ROOT;
   // urgency and delivery time per project, set from the register
   if (req.url.startsWith('/api/meta') && req.method === 'POST') {
-    const { id, urgency, delivery } = await body(req);
+    const b = await body(req), { id, urgency, delivery } = b;
     if (!id) return json({ error: 'нет проекта' }, 400);
     const meta = load('projects-meta.json', {});
     const m = (meta[id] ||= {});
     if (urgency !== undefined) m.urgency = ['very', 'urgent', 'normal', ''].includes(urgency) ? urgency : '';
     if (delivery !== undefined) m.delivery = String(delivery).slice(0, 120);
+    // cargo and delivery facts typed in the project card (shown in the city's hover card)
+    for (const k of ['reqNo', 'gross', 'net', 'dims', 'vlad', 'kam']) if (b[k] !== undefined) m[k] = String(b[k]).slice(0, 120);
     m.by = actor; m.at = new Date().toISOString();
     save('projects-meta.json', meta);
-    audit(actor, 'project.meta', id, JSON.stringify({ urgency: m.urgency, delivery: m.delivery }));
+    audit(actor, 'project.meta', id, JSON.stringify(Object.fromEntries(Object.keys(b).filter((k) => k !== 'id').map((k) => [k, m[k]]))));
     return json({ ok: true, meta: m });
   }
   if (req.url.startsWith('/api/state')) {
