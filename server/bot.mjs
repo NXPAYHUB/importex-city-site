@@ -273,7 +273,7 @@ const BOTS = {
 };
 
 async function tg(bot, method, body) {
-  const res = await fetch(`https://api.telegram.org/bot${bot.token}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
+  const res = await fetch(`https://api.telegram.org/bot${bot.token}/${method}`, { method: 'POST', signal: AbortSignal.timeout(method === 'getUpdates' ? 90e3 : 60e3), headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
   const j = await res.json();
   if (!j.ok) throw new Error(`${method}: ${j.description}`);
   return j.result;
@@ -299,11 +299,11 @@ function withKnowledge(system, login, space) {
 
 async function claude(system, messages, { knowledge: useKnowledge = true, max = 900, login = null, space = null, web = false } = {}) {
   const res = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
+    method: 'POST', signal: AbortSignal.timeout(180e3), // a stalled connection must end in a visible error, not silence
     headers: { 'x-api-key': apiKey(), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
     body: JSON.stringify({ model: MODEL, max_tokens: max, system: useKnowledge ? withKnowledge(system, login, space) : system, messages, ...(web ? { tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }] } : {}) })
   });
-  const j = await res.json();
+  const j = await res.json().catch(() => ({ error: { message: `Claude API: HTTP ${res.status}` } }));
   if (j.error) throw new Error(j.error.message);
   return j.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n').trim();
 }
@@ -742,7 +742,7 @@ async function claudeRaw(body, { expect = 0 } = {}) {
     const now = Date.now(); while (apiUse.length && now - apiUse[0][0] > 60e3) apiUse.shift();
     const used = apiUse.reduce((a, x) => a + x[1], 0);
     if (apiUse.length && used + expect > itpmBudget()) { await new Promise((r) => setTimeout(r, Math.min(60e3, 60e3 - (now - apiUse[0][0]) + 500))); continue; }
-    const res = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': apiKey(), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, body: JSON.stringify({ model: MODEL, ...body }) });
+    const res = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: AbortSignal.timeout(300e3), headers: { 'x-api-key': apiKey(), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, body: JSON.stringify({ model: MODEL, ...body }) });
     const j = await res.json().catch(() => ({ error: { message: `HTTP ${res.status}` } }));
     if ((res.status === 429 || res.status === 529 || j.error?.type === 'overloaded_error') && attempt < 5) {
       const wait = Math.min(90, Number(res.headers.get('retry-after')) || 15 * (attempt + 1));
@@ -1537,10 +1537,37 @@ async function handle(botKey, bot, msg) {
   // everything else: the person's assistant answers or the coordinator queues a task for the departments
   await tg(bot, 'sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
   const who = me ? people[me].name : msg.from.first_name || String(uid);
-  await intake({ text, login: me, who, uid, where: { bot: botKey, chat: chatId }, hintTopic: botKey === 'office' ? null : TOPIC_OF_DIR[botKey] });
+  // a slow model call must not look like silence: after 20 s the person gets a short «working on it»
+  const slow = msg.chat.type === 'private' ? setTimeout(() => send(botKey, chatId, 'Принял, работаю над ответом — нужно немного больше времени.').catch(() => {}), 20e3) : null;
+  try { await intake({ text, login: me, who, uid, where: { bot: botKey, chat: chatId }, hintTopic: botKey === 'office' ? null : TOPIC_OF_DIR[botKey] }); } finally { clearTimeout(slow); }
   // the office bot keeps the owner informed about work that comes in through the department bots
   if (botKey !== 'office' && state.owner && !isOwner) send('office', state.owner, `${bot.name}: сообщение от ${who}: ${text.slice(0, 200)}`).catch(() => {});
 }
+
+// Every incoming message is journaled until its handling ends: if the process restarts (update, crash) in the middle,
+// the message is answered after the restart instead of being lost (12.12: Женя «не отвечает» — the message was
+// acknowledged to Telegram and then dropped). A failure always gets a short reply instead of silence.
+function runHandle(botKey, key, msg, resumed = false) {
+  const bot = BOTS[botKey];
+  const done = () => { if (state.inflight?.[key]) { delete state.inflight[key]; save('state.json', state); } };
+  const p = (async () => {
+    if (resumed && msg.chat.type === 'private') await send(botKey, msg.chat.id, 'Я перезапускался и не успел ответить. Отвечаю на ваше сообщение: «' + String(msg.text || msg.caption || '').slice(0, 120) + '»').catch(() => {});
+    await handle(botKey, bot, msg);
+  })();
+  p.then(done, (e) => {
+    console.error(botKey, 'handle', e.stack || e.message); done();
+    if (msg.chat.type === 'private' && (msg.text || msg.caption)) send(botKey, msg.chat.id, `Не получилось обработать сообщение: ${String(e.message).slice(0, 300)}. Напишите его ещё раз; если повторится — это видно в журнале сервера.`).catch(() => {});
+  });
+}
+function resumeInflight() {
+  const list = Object.entries(state.inflight || {});
+  for (const [key, it] of list) {
+    if (!BOTS[it.bot]?.token || Date.now() - it.at > 3 * 3600e3) { delete state.inflight[key]; continue; }
+    console.log('resume', key); runHandle(it.bot, key, it.msg, true);
+  }
+  save('state.json', state);
+}
+process.on('unhandledRejection', (e) => console.error('unhandledRejection', e?.stack || e)); // log, never crash the bots
 
 async function poll(botKey) {
   const bot = BOTS[botKey];
@@ -1551,8 +1578,10 @@ async function poll(botKey) {
     try {
       const ups = await tg(bot, 'getUpdates', { offset: state.offsets[botKey] || 0, timeout: 50 });
       for (const u of ups) {
-        state.offsets[botKey] = u.update_id + 1; save('state.json', state);
-        if (u.message) handle(botKey, bot, u.message).catch((e) => console.error(botKey, e.message));
+        state.offsets[botKey] = u.update_id + 1;
+        if (u.message) (state.inflight ||= {})[`${botKey}:${u.update_id}`] = { bot: botKey, msg: u.message, at: Date.now() };
+        save('state.json', state);
+        if (u.message) runHandle(botKey, `${botKey}:${u.update_id}`, u.message);
       }
     } catch (e) { console.error(botKey, e.message); await new Promise((r) => setTimeout(r, 5000)); }
   }
@@ -1843,6 +1872,7 @@ http.createServer(async (req, res) => {
 }).listen(8080, '127.0.0.1');
 
 for (const k of Object.keys(BOTS)) poll(k).catch((e) => console.error(k, e.message));
+setTimeout(resumeInflight, 3000);
 // tasks that were being worked when the service stopped go back to the queue
 for (const t of tasks) if (t.v === 2 && t.status === 'work') { t.status = 'queued'; (t.history ||= []).push({ t: new Date().toISOString(), status: 'queued', by: 'перезапуск' }); }
 save('tasks.json', tasks);
